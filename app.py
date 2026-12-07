@@ -56,8 +56,9 @@ if mode == "💬 Discussion & PDF":
             st.markdown(prompt)
 
         messages_envoi =         messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
-          messages_envoi = [{"role": "system", "content": " Tu es ELIE IA ULTRA, une IA avancée créée par Elie. Réponds toujours exclusivement en français clair et naturel, sans jamais mélanger d'autres langues.".}]
-                                                                                                                                                                                                                     ^
+          messages_envoi =         messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
+
+                                                                                                                                                                                                                     
 SyntaxError: invalid syntax
         for m in st.session_state.messages[:-1]:
             messages_envoi.append(m)
