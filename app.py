@@ -55,7 +55,7 @@ if mode == "💬 Discussion & PDF":
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        messages_envoi = [{"role": "system", "content":File "/mount/src/elie-ia_ultra/app.py", line 58
+        messages_envoi =         messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
           messages_envoi = [{"role": "system", "content": " Tu es ELIE IA ULTRA, une IA avancée créée par Elie. Réponds toujours exclusivement en français clair et naturel, sans jamais mélanger d'autres langues.".}]
                                                                                                                                                                                                                      ^
 SyntaxError: invalid syntax
