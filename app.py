@@ -55,7 +55,10 @@ if mode == "💬 Discussion & PDF":
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        messages_envoi = [{"role": "system", "content": " Tu es ELIE IA ULTRA, une IA avancée créée par Elie. Réponds toujours exclusivement en français clair et naturel, sans jamais mélanger d'autres langues.".}]
+        messages_envoi = [{"role": "system", "content":File "/mount/src/elie-ia_ultra/app.py", line 58
+          messages_envoi = [{"role": "system", "content": " Tu es ELIE IA ULTRA, une IA avancée créée par Elie. Réponds toujours exclusivement en français clair et naturel, sans jamais mélanger d'autres langues.".}]
+                                                                                                                                                                                                                     ^
+SyntaxError: invalid syntax
         for m in st.session_state.messages[:-1]:
             messages_envoi.append(m)
         demande = prompt + (f"\n\nDocument :\n{doc_texte}" if doc_texte else "")
