@@ -55,11 +55,7 @@ if mode == "💬 Discussion & PDF":
         with st.chat_message("user"):
             st.markdown(prompt)
 
-        messages_envoi =         messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
-          messages_envoi =         messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
-
-                                                                                                                                                                                                                     
-SyntaxError: invalid syntax
+        messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
         for m in st.session_state.messages[:-1]:
             messages_envoi.append(m)
         demande = prompt + (f"\n\nDocument :\n{doc_texte}" if doc_texte else "")
@@ -95,4 +91,3 @@ elif mode == "🎬 Créer une Vidéo":
                 st.video(vid)
             except Exception as e:
                 st.error(f"Serveur vidéo occupé : {e}")
-
