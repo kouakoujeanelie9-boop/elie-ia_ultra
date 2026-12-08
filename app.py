@@ -1,7 +1,9 @@
+import io
 import urllib.parse
 import requests
 import streamlit as st
 from groq import Groq
+from gtts import gTTS
 from pypdf import PdfReader
 
 st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
@@ -31,7 +33,6 @@ with st.sidebar:
         st.session_state.messages = []
         st.rerun()
 
-# ONGLET 1 : DISCUSSION & FICHIERS
 if mode == "💬 Discussion & PDF":
     st.header("💬 Discussion intelligente")
     fichier = st.file_uploader("Joindre un fichier PDF ou TXT (optionnel)", type=["pdf", "txt"])
@@ -67,7 +68,6 @@ if mode == "💬 Discussion & PDF":
             st.markdown(reponse)
         st.session_state.messages.append({"role": "assistant", "content": reponse})
 
-# ONGLET 2 : CRÉER UNE IMAGE (100% GRATUIT & ILLIMITÉ)
 elif mode == "🎨 Créer une Image":
     st.header("🎨 Studio Image ELIE IA")
     desc = st.text_input("Décris l'image que tu veux créer :")
@@ -79,27 +79,24 @@ elif mode == "🎨 Créer une Image":
             prompt_encode = urllib.parse.quote(trad)
             url_image = f"https://pollinations.ai{prompt_encode}?width=1024&height=1024&nologo=true"
             try:
-                reponse_img = requests.get(url_image, timeout=30)
+                reponse_img = requests.get(url_image, timeout=45)
                 if reponse_img.status_code == 200:
                     st.image(reponse_img.content, caption=desc)
                 else:
-                    st.error("Le serveur d'image est momentanément occupé, réessaie dans quelques secondes.")
+                    st.error(f"Erreur serveur image (code {reponse_img.status_code}), réessaie dans quelques secondes.")
             except Exception as e:
                 st.error(f"Erreur réseau : {e}")
 
-# ONGLET 3 : FAIRE PARLER ELIE IA (VOIX GRATUITE)
 elif mode == "🗣️ Faire parler ELIE IA":
     st.header("🗣️ Studio Vocal ELIE IA")
     texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA :")
     if st.button("Générer la voix 🔊") and texte_vocal:
-        with st.spinner("Création de l'audio..."):
-            texte_encode = urllib.parse.quote(texte_vocal)
-            url_audio = f"https://pollinations.ai{texte_encode}?model=openai-audio&voice=alloy"
+        with st.spinner("Création de la voix en français..."):
             try:
-                rep_audio = requests.get(url_audio, timeout=30)
-                if rep_audio.status_code == 200:
-                    st.audio(rep_audio.content, format="audio/mp3")
-                else:
-                    st.error("Impossible de générer l'audio pour le moment.")
+                tts = gTTS(text=texte_vocal, lang="fr")
+                audio_bytes = io.BytesIO()
+                tts.write_to_fp(audio_bytes)
+                audio_bytes.seek(0)
+                st.audio(audio_bytes, format="audio/mp3")
             except Exception as e:
                 st.error(f"Erreur audio : {e}")
