@@ -77,7 +77,7 @@ elif mode == "🎨 Créer une Image":
                 {"role": "user", "content": f"Translate this image prompt to detailed English only, no extra text: {desc}"}
             ]) or desc
             prompt_encode = urllib.parse.quote(trad)
-            url_image = f"https://pollinations.ai{prompt_encode}?width=1024&height=1024&nologo=true"
+            url_image = f"url_image = f"https://pollinations.ai{prompt_encode}?width=1024&height=1024&nologo=true""
             try:
                 reponse_img = requests.get(url_image, timeout=45)
                 if reponse_img.status_code == 200:
