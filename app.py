@@ -1,9 +1,7 @@
-import io
 import urllib.parse
 import requests
 import streamlit as st
 from groq import Groq
-from gtts import gTTS
 from pypdf import PdfReader
 
 st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
@@ -83,20 +81,22 @@ elif mode == "🎨 Créer une Image":
                 if reponse_img.status_code == 200:
                     st.image(reponse_img.content, caption=desc)
                 else:
-                    st.error(f"Erreur serveur image (code {reponse_img.status_code}), réessaie dans quelques secondes.")
+                    st.error(f"Serveur image occupé (code {reponse_img.status_code}), réessaie dans 5 secondes.")
             except Exception as e:
                 st.error(f"Erreur réseau : {e}")
 
 elif mode == "🗣️ Faire parler ELIE IA":
     st.header("🗣️ Studio Vocal ELIE IA")
-    texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA :")
+    texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA (max 200 caractères) :")
     if st.button("Générer la voix 🔊") and texte_vocal:
         with st.spinner("Création de la voix en français..."):
             try:
-                tts = gTTS(text=texte_vocal, lang="fr")
-                audio_bytes = io.BytesIO()
-                tts.write_to_fp(audio_bytes)
-                audio_bytes.seek(0)
-                st.audio(audio_bytes, format="audio/mp3")
+                texte_court = urllib.parse.quote(texte_vocal[:200])
+                url_tts = f"https://google.com{texte_court}&tl=fr&client=tw-ob"
+                rep_audio = requests.get(url_tts, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+                if rep_audio.status_code == 200:
+                    st.audio(rep_audio.content, format="audio/mp3")
+                else:
+                    st.error("Impossible de générer la voix pour le moment.")
             except Exception as e:
                 st.error(f"Erreur audio : {e}")
