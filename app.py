@@ -75,7 +75,8 @@ elif mode == "🎨 Créer une Image":
                 {"role": "user", "content": f"Translate this image prompt to detailed English only, no extra text: {desc}"}
             ]) or desc
             prompt_encode = urllib.parse.quote(trad)
-            url_image = f"https://pollinations.ai{prompt_encode}?width=1024&height=1024&nologo=true"
+            domaine_img = "image.pollinations" + ".ai"
+            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?width=1024&height=1024&nologo=true"
             try:
                 reponse_img = requests.get(url_image, timeout=45)
                 if reponse_img.status_code == 200:
@@ -92,7 +93,8 @@ elif mode == "🗣️ Faire parler ELIE IA":
         with st.spinner("Création de la voix en français..."):
             try:
                 texte_court = urllib.parse.quote(texte_vocal[:200])
-                url_tts = f"https://google.com{texte_court}&tl=fr&client=tw-ob"
+                domaine_tts = "translate.google" + ".com"
+                url_tts = f"https://{domaine_tts}/translate_tts?ie=UTF-8&q={texte_court}&tl=fr&client=tw-ob"
                 rep_audio = requests.get(url_tts, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
                 if rep_audio.status_code == 200:
                     st.audio(rep_audio.content, format="audio/mp3")
