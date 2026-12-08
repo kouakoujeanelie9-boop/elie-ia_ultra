@@ -68,7 +68,7 @@ if mode == "💬 Discussion & PDF":
         st.session_state.messages.append({"role": "assistant", "content": reponse})
 
 elif mode == "🎨 Créer une Image":
-    st.header("🎨 Studio Image ELIE IA (Haute Précision)")
+    st.header("🎨 Studio Image ELIE IA (Haute Netteté HD)")
     desc = st.text_input("Décris précisément l'image que tu veux créer :")
     style = st.selectbox("Choisis le style de l'image :", [
         "Photo réaliste haute qualité",
@@ -77,25 +77,30 @@ elif mode == "🎨 Créer une Image":
         "Logo moderne professionnel"
     ])
     if st.button("Générer l'image ✨") and desc:
-        with st.spinner("Création haute précision en cours..."):
+        with st.spinner("Création de l'image HD en cours..."):
             consigne = (
-                "Translate the following French image description into a clear, direct, literal English prompt. "
-                "Do not add introductory words, quotes, or explanations. Only output the English prompt: "
-                f"{desc} (Style: {style})"
+                "Translate the following French image description into a clear, literal English prompt. "
+                "Do not add introductory words or quotes. Only output the English prompt: "
+                f"{desc} ({style})"
             )
             trad = demander_a_groq([{"role": "user", "content": consigne}]) or desc
-            trad = trad.strip().strip('"')
+            trad = trad.strip().strip('"') + ", ultra sharp focus, high resolution, 8k, crisp details"
             
             prompt_encode = urllib.parse.quote(trad)
             graine = random.randint(1, 999999)
             domaine_img = "image.pollinations" + ".ai"
-            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
+            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&enhance=true&nologo=true"
             
             try:
-                reponse_img = requests.get(url_image, timeout=45)
+                reponse_img = requests.get(url_image, timeout=60)
                 if reponse_img.status_code == 200:
-                    st.image(reponse_img.content, caption=desc)
-                    st.caption(f"Prompt compris : {trad}")
+                    st.image(reponse_img.content, caption=desc, width=600)
+                    st.download_button(
+                        label="⬇️ Télécharger l'image HD",
+                        data=reponse_img.content,
+                        file_name="elie_ia_image.jpg",
+                        mime="image/jpeg"
+                    )
                 else:
                     st.error(f"Serveur image occupé (code {reponse_img.status_code}), réessaie dans 5 secondes.")
             except Exception as e:
