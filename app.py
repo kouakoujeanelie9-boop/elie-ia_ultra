@@ -6,7 +6,7 @@ from pypdf import PdfReader
 st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
 
 client_texte = Groq(api_key=st.secrets["CLE_GROQ"])
-client_media = InferenceClient(token=st.secrets["CLE_HUGGINGFACE"])
+client_media = InferenceClient(provider="auto", api_key=st.secrets["CLE_HUGGINGFACE"])
 
 mots_interdits = ["whisper", "guard", "orpheus", "tts", "playai", "distil"]
 modeles_dispos = [
@@ -70,24 +70,29 @@ elif mode == "🎨 Créer une Image":
     st.header("🎨 Studio Image ELIE IA")
     desc = st.text_input("Décris l'image que tu veux créer :")
     if st.button("Générer l'image ✨") and desc:
-        with st.spinner("Création en cours..."):
-            trad = demander_a_groq([{"role": "user", "content": f"Translate to detailed English only: {desc}"}]) or desc
+        with st.spinner("Création de l'image en cours..."):
+            trad = demander_a_groq([{"role": "user", "content": f"Translate to detailed English only, no extra text: {desc}"}]) or desc
+            succes = False
+            derniere_erreur = ""
             for moteur in ["black-forest-labs/FLUX.1-schnell", "stabilityai/stable-diffusion-xl-base-1.0"]:
                 try:
                     img = client_media.text_to_image(trad, model=moteur)
                     st.image(img, caption=desc)
+                    succes = True
                     break
-                except Exception:
-                    continue
+                except Exception as e:
+                    derniere_erreur = str(e)
+            if not succes:
+                st.error(f"Impossible de créer l'image : {derniere_erreur}")
 
 elif mode == "🎬 Créer une Vidéo":
     st.header("🎬 Studio Vidéo ELIE IA")
     desc_v = st.text_input("Décris la scène de ta vidéo :")
     if st.button("Générer la vidéo 🎥") and desc_v:
-        with st.spinner("Création de la vidéo (30 à 60 sec)..."):
-            trad = demander_a_groq([{"role": "user", "content": f"Translate to detailed English only: {desc_v}"}]) or desc_v
+        with st.spinner("Création de la vidéo en cours (30 à 60 sec)..."):
+            trad = demander_a_groq([{"role": "user", "content": f"Translate to detailed English only, no extra text: {desc_v}"}]) or desc_v
             try:
                 vid = client_media.text_to_video(trad, model="Wan-AI/Wan2.1-T2V-1.3B")
                 st.video(vid)
             except Exception as e:
-                st.error(f"Serveur vidéo occupé : {e}")
+                st.error(f"Le serveur vidéo gratuit est saturé ou nécessite un crédit Hugging Face : {e}")
