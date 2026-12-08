@@ -7,6 +7,16 @@ from pypdf import PdfReader
 
 st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
 
+# Masquer l'icône GitHub, le menu Streamlit et la bannière du bas
+st.markdown("""
+    <style>
+    [data-testid="stToolbar"] {visibility: hidden !important;}
+    #MainMenu {visibility: hidden !important;}
+    footer {visibility: hidden !important;}
+    header {visibility: hidden !important;}
+    </style>
+""", unsafe_allow_html=True)
+
 client_texte = Groq(api_key=st.secrets["CLE_GROQ"])
 
 mots_interdits = ["whisper", "guard", "orpheus", "tts", "playai", "distil"]
@@ -68,7 +78,7 @@ if mode == "💬 Discussion & PDF":
         st.session_state.messages.append({"role": "assistant", "content": reponse})
 
 elif mode == "🎨 Créer une Image":
-    st.header("🎨 Studio Image ELIE IA (Haute Netteté HD)")
+    st.header("🎨 Studio Image ELIE IA (Vraie HD)")
     desc = st.text_input("Décris précisément l'image que tu veux créer :")
     style = st.selectbox("Choisis le style de l'image :", [
         "Photo réaliste haute qualité",
@@ -84,25 +94,26 @@ elif mode == "🎨 Créer une Image":
                 f"{desc} ({style})"
             )
             trad = demander_a_groq([{"role": "user", "content": consigne}]) or desc
-            trad = trad.strip().strip('"') + ", ultra sharp focus, high resolution, 8k, crisp details"
+            trad = trad.strip().strip('"')
             
             prompt_encode = urllib.parse.quote(trad)
             graine = random.randint(1, 999999)
-            domaine_img = "image.pollinations" + ".ai"
-            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&enhance=true&nologo=true"
+            domaine_hd = "gen.pollinations" + ".ai"
+            url_image = f"https://{domaine_hd}/image/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
+            headers = {"Authorization": f"Bearer {st.secrets['CLE_POLLINATIONS']}"}
             
             try:
-                reponse_img = requests.get(url_image, timeout=60)
+                reponse_img = requests.get(url_image, headers=headers, timeout=60)
                 if reponse_img.status_code == 200:
                     st.image(reponse_img.content, caption=desc, width=600)
                     st.download_button(
                         label="⬇️ Télécharger l'image HD",
                         data=reponse_img.content,
-                        file_name="elie_ia_image.jpg",
+                        file_name="elie_ia_hd.jpg",
                         mime="image/jpeg"
                     )
                 else:
-                    st.error(f"Serveur image occupé (code {reponse_img.status_code}), réessaie dans 5 secondes.")
+                    st.error(f"Erreur serveur image (code {reponse_img.status_code}) : {reponse_img.text[:200]}")
             except Exception as e:
                 st.error(f"Erreur réseau : {e}")
 
