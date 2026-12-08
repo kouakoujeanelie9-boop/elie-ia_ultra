@@ -1,3 +1,4 @@
+import random
 import urllib.parse
 import requests
 import streamlit as st
@@ -67,20 +68,34 @@ if mode == "💬 Discussion & PDF":
         st.session_state.messages.append({"role": "assistant", "content": reponse})
 
 elif mode == "🎨 Créer une Image":
-    st.header("🎨 Studio Image ELIE IA")
-    desc = st.text_input("Décris l'image que tu veux créer :")
+    st.header("🎨 Studio Image ELIE IA (Haute Précision)")
+    desc = st.text_input("Décris précisément l'image que tu veux créer :")
+    style = st.selectbox("Choisis le style de l'image :", [
+        "Photo réaliste haute qualité",
+        "Animation 3D style Pixar",
+        "Illustration / Dessin numérique",
+        "Logo moderne professionnel"
+    ])
     if st.button("Générer l'image ✨") and desc:
-        with st.spinner("Création de l'image en cours..."):
-            trad = demander_a_groq([
-                {"role": "user", "content": f"Translate this image prompt to detailed English only, no extra text: {desc}"}
-            ]) or desc
+        with st.spinner("Création haute précision en cours..."):
+            consigne = (
+                "Translate the following French image description into a clear, direct, literal English prompt. "
+                "Do not add introductory words, quotes, or explanations. Only output the English prompt: "
+                f"{desc} (Style: {style})"
+            )
+            trad = demander_a_groq([{"role": "user", "content": consigne}]) or desc
+            trad = trad.strip().strip('"')
+            
             prompt_encode = urllib.parse.quote(trad)
+            graine = random.randint(1, 999999)
             domaine_img = "image.pollinations" + ".ai"
-            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?width=1024&height=1024&nologo=true"
+            url_image = f"https://{domaine_img}/prompt/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
+            
             try:
                 reponse_img = requests.get(url_image, timeout=45)
                 if reponse_img.status_code == 200:
                     st.image(reponse_img.content, caption=desc)
+                    st.caption(f"Prompt compris : {trad}")
                 else:
                     st.error(f"Serveur image occupé (code {reponse_img.status_code}), réessaie dans 5 secondes.")
             except Exception as e:
