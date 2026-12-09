@@ -2,31 +2,19 @@ import random
 import urllib.parse
 import requests
 import streamlit as st
-import streamlit.components.v1 as components
 from groq import Groq
 from pypdf import PdfReader
 
-st.set_page_config(page_title="ELIE IA ULTRA - Assistant IA Intelligent", page_icon="🚀", layout="wide")
+st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide", initial_sidebar_state="expanded")
 
-# Balise de vérification Google Search Console + Masquage barre GitHub
+# Masquer l'icône GitHub et le footer sans cacher le bouton du menu
 st.markdown("""
-    <meta name="google-site-verification" content="xwdKX6YfO2N27XHPsAxntaIfVJk5sTi05qsYF1R_7-g" />
     <style>
     [data-testid="stToolbar"] {visibility: hidden !important;}
     #MainMenu {visibility: hidden !important;}
     footer {visibility: hidden !important;}
     </style>
 """, unsafe_allow_html=True)
-
-# Injection directe dans le <head> pour garantir la détection par Google
-components.html("""
-    <script>
-    const meta = window.parent.document.createElement('meta');
-    meta.name = 'google-site-verification';
-    meta.content = 'xwdKX6YfO2N27XHPsAxntaIfVJk5sTi05qsYF1R_7-g';
-    window.parent.document.head.appendChild(meta);
-    </script>
-""", height=0)
 
 client_texte = Groq(api_key=st.secrets["CLE_GROQ"])
 
