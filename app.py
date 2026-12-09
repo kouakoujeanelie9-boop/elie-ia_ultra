@@ -1,4 +1,5 @@
 import base64
+import glob
 import os
 import random
 import urllib.parse
@@ -8,8 +9,11 @@ from duckduckgo_search import DDGS
 from groq import Groq
 from pypdf import PdfReader
 
-icone_app = "logo.png" if os.path.exists("logo.png") else "✨"
-st.set_page_config(page_title="NOVA-E - IA", page_icon=icone_app, layout="wide")
+# Détection automatique de ton image logo quel que soit son nom
+logos = [f for f in glob.glob("*.*") if f.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+fichier_logo = logos[0] if logos else None
+
+st.set_page_config(page_title="NOVA-E - IA", page_icon=fichier_logo or "✨", layout="wide")
 
 st.markdown("""
     <style>
@@ -67,9 +71,9 @@ def analyser_image_envoyee(fichier_img, question):
             continue
     return "Serveur d'analyse photo occupé."
 
-if os.path.exists("logo.png"):
+if fichier_logo:
     c1, c2 = st.columns([1, 8])
-    c1.image("logo.png", width=70)
+    c1.image(fichier_logo, width=70)
     c2.title("NOVA-E")
     c2.caption("Intelligence Artificielle créée par Elie")
 else:
