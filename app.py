@@ -1,43 +1,23 @@
-import base64
 import random
 import urllib.parse
 import requests
 import streamlit as st
-from duckduckgo_search import DDGS
 from groq import Groq
 from pypdf import PdfReader
 
-st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="centered")
+st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
 
-# Design sombre style ChatGPT + Masquage barre GitHub
 st.markdown("""
     <style>
-    .stApp {
-        background-color: #212121;
-        color: #ECECEC;
-    }
-    [data-testid="stToolbar"], #MainMenu, footer {
-        visibility: hidden !important;
-    }
-    [data-testid="stChatMessage"] {
-        background-color: #2F2F2F;
-        border-radius: 16px;
-        padding: 14px 18px;
-        margin-bottom: 10px;
-    }
-    .stChatInputContainer {
-        background-color: #2F2F2F !important;
-        border-radius: 24px !important;
-    }
-    h1, h2, h3, p, label {
-        color: #ECECEC !important;
-    }
+    [data-testid="stToolbar"] {visibility: hidden !important;}
+    #MainMenu {visibility: hidden !important;}
+    footer {visibility: hidden !important;}
     </style>
 """, unsafe_allow_html=True)
 
 client_texte = Groq(api_key=st.secrets["CLE_GROQ"])
 
-mots_interdits = ["whisper", "guard", "orpheus", "tts", "playai", "distil", "vision"]
+mots_interdits = ["whisper", "guard", "orpheus", "tts", "playai", "distil"]
 modeles_dispos = [
     m.id for m in client_texte.models.list().data 
     if not any(mot in m.id.lower() for mot in mots_interdits)
@@ -50,140 +30,110 @@ def demander_a_groq(messages):
             return rep.choices[0].message.content
         except Exception:
             continue
-    return "Erreur de connexion temporaire, réessaie."
+    return "Erreur de connexion."
 
-def rechercher_sur_le_web(requete):
-    try:
-        with DDGS() as ddgs:
-            resultats = list(ddgs.text(requete, region="fr-fr", max_results=4))
-            if not resultats:
-                return ""
-            resume = "\n".join([f"- {r['title']} : {r['body']}" for r in resultats])
-            return f"\n\n[Infos trouvées sur Internet en temps réel] :\n{resume}"
-    except Exception:
-        return ""
+st.title("🚀 ELIE IA ULTRA")
+st.caption("Intelligence Artificielle créée par Elie")
 
-def generer_image_hd(description):
-    consigne = (
-        "Translate this image description into a clear, detailed English prompt. "
-        "Output ONLY the English prompt, no quotes: " + description
-    )
-    trad = demander_a_groq([{"role": "user", "content": consigne}]) or description
-    trad = trad.strip().strip('"')
-    prompt_encode = urllib.parse.quote(trad)
-    graine = random.randint(1, 999999)
-    domaine_hd = "gen.pollinations" + ".ai"
-    url_image = f"https://{domaine_hd}/image/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
-    headers = {"Authorization": f"Bearer {st.secrets['CLE_POLLINATIONS']}"}
-    rep = requests.get(url_image, headers=headers, timeout=60)
-    if rep.status_code == 200:
-        return rep.content
-    return None
+onglet_chat, onglet_image, onglet_voix = st.tabs([
+    "💬 Discussion & PDF",
+    "🎨 Créer une Image",
+    "🗣️ Faire parler ELIE IA"
+])
 
-def analyser_image_envoyee(fichier_img, question):
-    img_b64 = base64.b64encode(fichier_img.read()).decode("utf-8")
-    for modele_vision in ["llama-3.2-90b-vision-preview", "llama-3.2-11b-vision-preview"]:
-        try:
-            rep = client_texte.chat.completions.create(
-                model=modele_vision,
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": f"Réponds en français : {question}"},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
-                    ]
-                }]
-            )
-            return rep.choices[0].message.content
-        except Exception:
-            continue
-    return "Désolé, le serveur d'analyse photo est occupé pour le moment."
+with onglet_chat:
+    col1, col2 = st.columns([3, 1])
+    with col2:
+        if st.button("🗑️ Nouvelle discussion"):
+            st.session_state.messages = []
+            st.rerun()
 
-# En-tête épuré style ChatGPT
-col_titre, col_reset = st.columns([4, 1])
-with col_titre:
-    st.markdown("### 🚀 ELIE IA ULTRA")
-with col_reset:
-    if st.button("➕ Nouveau"):
-        st.session_state.messages = []
-        st.rerun()
-
-# Barre d'options discrète juste au-dessus du chat
-with st.expander("📎 Joindre un fichier (PDF, TXT, Photo) ou activer le Web"):
-    recherche_web = st.toggle("🌐 Recherche Internet en temps réel", value=True)
-    fichier = st.file_uploader("Envoyer un PDF, un texte ou une photo à analyser :", type=["pdf", "txt", "jpg", "jpeg", "png"])
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-if not st.session_state.messages:
-    st.markdown("<div style='text-align:center; padding: 40px 10px; color: #9B9B9B;'><h2>Comment puis-je t'aider aujourd'hui ?</h2><p>Demande-moi n'importe quoi, envoie un PDF/une photo ou dis « Dessine... » pour créer une image HD.</p></div>", unsafe_allow_html=True)
-
-# Affichage de l'historique style ChatGPT
-for idx, msg in enumerate(st.session_state.messages):
-    with st.chat_message(msg["role"], avatar="🧑" if msg["role"] == "user" else "🚀"):
-        if "image" in msg:
-            st.image(msg["image"], width=500)
-            st.download_button("⬇️ Télécharger l'image HD", data=msg["image"], file_name=f"elie_ia_{idx}.jpg", mime="image/jpeg", key=f"dl_{idx}")
+    fichier = st.file_uploader("Joindre un fichier PDF ou TXT (optionnel)", type=["pdf", "txt"])
+    doc_texte = ""
+    if fichier:
+        if fichier.name.endswith(".pdf"):
+            lecteur = PdfReader(fichier)
+            doc_texte = "\n".join([p.extract_text() for p in lecteur.pages])[:12000]
         else:
+            doc_texte = fichier.read().decode("utf-8", errors="ignore")[:12000]
+        st.success("Document chargé !")
+
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
-# Barre de discussion unique en bas
-if prompt := st.chat_input("Envoyer un message à ELIE IA ULTRA..."):
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user", avatar="🧑"):
-        st.markdown(prompt)
+    if prompt := st.chat_input("Écris ton message à ELIE IA ULTRA..."):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
 
-    mots_image = ["dessine", "génère une image", "genere une image", "crée une image", "cree une image", "fais une image", "photo de", "illustration de"]
-    est_demande_image = any(mot in prompt.lower() for mot in mots_image)
+        messages_envoi = [{"role": "system", "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais."}]
+        for m in st.session_state.messages[:-1]:
+            messages_envoi.append(m)
+        demande = prompt + (f"\n\nDocument :\n{doc_texte}" if doc_texte else "")
+        messages_envoi.append({"role": "user", "content": demande})
 
-    with st.chat_message("assistant", avatar="🚀"):
-        # Cas 1 : Création d'image automatique dans le chat
-        if est_demande_image:
-            with st.spinner("Création de l'image HD en cours..."):
-                img_bytes = generer_image_hd(prompt)
-                if img_bytes:
-                    st.image(img_bytes, width=500)
-                    st.download_button("⬇️ Télécharger l'image HD", data=img_bytes, file_name="elie_ia_hd.jpg", mime="image/jpeg")
-                    st.session_state.messages.append({"role": "assistant", "content": "Image générée", "image": img_bytes})
-                else:
-                    err = "Impossible de générer l'image pour le moment, réessaie dans quelques secondes."
-                    st.error(err)
-                    st.session_state.messages.append({"role": "assistant", "content": err})
+        with st.chat_message("assistant"):
+            reponse = demander_a_groq(messages_envoi)
+            st.markdown(reponse)
+        st.session_state.messages.append({"role": "assistant", "content": reponse})
 
-        # Cas 2 : Analyse d'une photo envoyée
-        elif fichier and fichier.type in ["image/jpeg", "image/png", "image/jpg"]:
-            with st.spinner("Analyse de la photo..."):
-                reponse = analyser_image_envoyee(fichier, prompt)
-                st.markdown(reponse)
-                st.session_state.messages.append({"role": "assistant", "content": reponse})
-
-        # Cas 3 : Discussion intelligente + PDF + Recherche Web en direct
-        else:
-            with st.spinner("Réflexion en cours..."):
-                contexte_sup = ""
-                if fichier:
-                    if fichier.name.endswith(".pdf"):
-                        lecteur = PdfReader(fichier)
-                        contexte_sup += "\n\n[Contenu du PDF] :\n" + "\n".join([p.extract_text() for p in lecteur.pages])[:12000]
-                    else:
-                        contexte_sup += "\n\n[Contenu du fichier] :\n" + fichier.read().decode("utf-8", errors="ignore")[:12000]
-                elif recherche_web:
-                    contexte_sup += rechercher_sur_le_web(prompt)
-
-                messages_envoi = [{
-                    "role": "system",
-                    "content": (
-                        "Tu es ELIE IA ULTRA, une intelligence artificielle de pointe créée par Elie. "
-                        "Réponds toujours en français de manière claire, structurée et complète, comme ChatGPT. "
-                        "Si des informations Internet récentes sont fournies, utilise-les pour donner une réponse à jour."
+with onglet_image:
+    st.subheader("🎨 Studio Image ELIE IA (Vraie HD)")
+    desc = st.text_input("Décris précisément l'image que tu veux créer :")
+    style = st.selectbox("Choisis le style de l'image :", [
+        "Photo réaliste haute qualité",
+        "Animation 3D style Pixar",
+        "Illustration / Dessin numérique",
+        "Logo moderne professionnel"
+    ])
+    if st.button("Générer l'image ✨") and desc:
+        with st.spinner("Création de l'image HD en cours..."):
+            consigne = (
+                "Translate the following French image description into a clear, literal English prompt. "
+                "Do not add introductory words or quotes. Only output the English prompt: "
+                f"{desc} ({style})"
+            )
+            trad = demander_a_groq([{"role": "user", "content": consigne}]) or desc
+            trad = trad.strip().strip('"')
+            
+            prompt_encode = urllib.parse.quote(trad)
+            graine = random.randint(1, 999999)
+            domaine_hd = "gen.pollinations" + ".ai"
+            url_image = f"https://{domaine_hd}/image/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
+            headers = {"Authorization": f"Bearer {st.secrets['CLE_POLLINATIONS']}"}
+            
+            try:
+                reponse_img = requests.get(url_image, headers=headers, timeout=60)
+                if reponse_img.status_code == 200:
+                    st.image(reponse_img.content, caption=desc, width=600)
+                    st.download_button(
+                        label="⬇️ Télécharger l'image HD",
+                        data=reponse_img.content,
+                        file_name="elie_ia_hd.jpg",
+                        mime="image/jpeg"
                     )
-                }]
-                for m in st.session_state.messages[:-1]:
-                    if "image" not in m:
-                        messages_envoi.append({"role": m["role"], "content": m["content"]})
-                messages_envoi.append({"role": "user", "content": prompt + contexte_sup})
+                else:
+                    st.error(f"Erreur serveur image (code {reponse_img.status_code}) : {reponse_img.text[:200]}")
+            except Exception as e:
+                st.error(f"Erreur réseau : {e}")
 
-                reponse = demander_a_groq(messages_envoi)
-                st.markdown(reponse)
-                st.session_state.messages.append({"role": "assistant", "content": reponse})
+with onglet_voix:
+    st.subheader("🗣️ Studio Vocal ELIE IA")
+    texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA (max 200 caractères) :")
+    if st.button("Générer la voix 🔊") and texte_vocal:
+        with st.spinner("Création de la voix en français..."):
+            try:
+                texte_court = urllib.parse.quote(texte_vocal[:200])
+                domaine_tts = "translate.google" + ".com"
+                url_tts = f"https://{domaine_tts}/translate_tts?ie=UTF-8&q={texte_court}&tl=fr&client=tw-ob"
+                rep_audio = requests.get(url_tts, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+                if rep_audio.status_code == 200:
+                    st.audio(rep_audio.content, format="audio/mp3")
+                else:
+                    st.error("Impossible de générer la voix pour le moment.")
+            except Exception as e:
+                st.error(f"Erreur audio : {e}")
