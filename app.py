@@ -1,4 +1,5 @@
 import base64
+import os
 import random
 import urllib.parse
 import requests
@@ -7,7 +8,8 @@ from duckduckgo_search import DDGS
 from groq import Groq
 from pypdf import PdfReader
 
-st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
+icone_app = "logo.png" if os.path.exists("logo.png") else "✨"
+st.set_page_config(page_title="NOVA-E - Intelligence Artificielle", page_icon=icone_app, layout="wide")
 
 st.markdown("""
     <style>
@@ -88,16 +90,23 @@ def analyser_image_envoyee(fichier_img, question):
             continue
     return "Désolé, le serveur d'analyse photo est occupé pour le moment."
 
-st.title("🚀 ELIE IA ULTRA")
-st.caption("Intelligence Artificielle créée par Elie")
+if os.path.exists("logo.png"):
+    col_logo, col_titre = st.columns([1, 8])
+    with col_logo:
+        st.image("logo.png", width=70)
+    with col_titre:
+        st.title("NOVA-E")
+        st.caption("Intelligence Artificielle créée par Elie")
+else:
+    st.title("✨ NOVA-E")
+    st.caption("Intelligence Artificielle créée par Elie")
 
 onglet_chat, onglet_image, onglet_voix = st.tabs([
     "💬 Discussion, Vocal & Fichiers",
     "🎨 Créer une Image",
-    "🗣️ Faire parler ELIE IA"
+    "🗣️ Faire parler NOVA-E"
 ])
 
-# ONGLET 1 : DISCUSSION + VOCAL MICRO + WEB + PDF + PHOTOS
 with onglet_chat:
     col1, col2 = st.columns([3, 1])
     with col1:
@@ -135,9 +144,8 @@ with onglet_chat:
             if "audio" in msg and msg["audio"]:
                 st.audio(msg["audio"], format="audio/mp3")
 
-    # Bouton Micro pour parler directement à ELIE IA ULTRA
-    audio_enregistre = st.audio_input("🎙️ Parler au micro à ELIE IA ULTRA")
-    prompt_texte = st.chat_input("Ou écris ton message ici...")
+    audio_enregistre = st.audio_input("🎙️ Parler au micro à NOVA-E")
+    prompt_texte = st.chat_input("Écris ton message à NOVA-E...")
 
     prompt_final = None
     est_message_vocal = False
@@ -174,7 +182,7 @@ with onglet_chat:
 
                     messages_envoi = [{
                         "role": "system",
-                        "content": "Tu es ELIE IA ULTRA, une IA avancee creee par Elie. Reponds toujours uniquement en francais de maniere claire et complete. Utilise les infos Internet recentes si elles sont fournies."
+                        "content": "Tu es NOVA-E, une intelligence artificielle avancée créée par Elie. Réponds toujours uniquement en français de manière claire et complète. Utilise les infos Internet récentes si elles sont fournies."
                     }]
                     for m in st.session_state.messages[:-1]:
                         messages_envoi.append({"role": m["role"], "content": m["content"]})
@@ -191,9 +199,8 @@ with onglet_chat:
 
         st.session_state.messages.append({"role": "assistant", "content": reponse, "audio": audio_reponse})
 
-# ONGLET 2 : CRÉER UNE IMAGE
 with onglet_image:
-    st.subheader("🎨 Studio Image ELIE IA (Vraie HD)")
+    st.subheader("🎨 Studio Image NOVA-E (Vraie HD)")
     desc = st.text_input("Décris précisément l'image que tu veux créer :")
     style = st.selectbox("Choisis le style de l'image :", [
         "Photo réaliste haute qualité",
@@ -224,7 +231,7 @@ with onglet_image:
                     st.download_button(
                         label="⬇️ Télécharger l'image HD",
                         data=reponse_img.content,
-                        file_name="elie_ia_hd.jpg",
+                        file_name="novae_image_hd.jpg",
                         mime="image/jpeg"
                     )
                 else:
@@ -232,10 +239,6 @@ with onglet_image:
             except Exception as e:
                 st.error(f"Erreur réseau : {e}")
 
-# ONGLET 3 : FAIRE PARLER ELIE IA
 with onglet_voix:
-    st.subheader("🗣️ Studio Vocal ELIE IA")
-    texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA (max 200 caractères) :")
-    if st.button("Générer la voix 🔊") and texte_vocal:
-        with st.spinner("Création de la voix en français..."):
-            audio_studio = generer_audio_fr(texte_vocal)
+    st.subheader("🗣️ Studio Vocal NOVA-E")
+    texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par NOVA-E (max 200 caractères) :")
