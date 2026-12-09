@@ -5,9 +5,9 @@ import streamlit as st
 from groq import Groq
 from pypdf import PdfReader
 
-st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="ELIE IA ULTRA", page_icon="🚀", layout="wide")
 
-# Masquer l'icône GitHub et le footer sans cacher le bouton du menu
+# Masquer l'icône GitHub et le footer
 st.markdown("""
     <style>
     [data-testid="stToolbar"] {visibility: hidden !important;}
@@ -33,16 +33,24 @@ def demander_a_groq(messages):
             continue
     return "Erreur de connexion."
 
-with st.sidebar:
-    st.title("🚀 ELIE IA ULTRA")
-    st.caption("Créée par Elie")
-    mode = st.radio("Choisis un outil :", ["💬 Discussion & PDF", "🎨 Créer une Image", "🗣️ Faire parler ELIE IA"])
-    if st.button("🗑️ Nouvelle discussion"):
-        st.session_state.messages = []
-        st.rerun()
+st.title("🚀 ELIE IA ULTRA")
+st.caption("Intelligence Artificielle créée par Elie")
 
-if mode == "💬 Discussion & PDF":
-    st.header("💬 Discussion intelligente")
+# 3 ONGLETS TOUJOURS VISIBLES AU MILIEU DE L'ÉCRAN
+onglet_chat, onglet_image, onglet_voix = st.tabs([
+    "💬 Discussion & PDF",
+    "🎨 Créer une Image",
+    "🗣️ Faire parler ELIE IA"
+])
+
+# ONGLET 1 : DISCUSSION & PDF
+with onglet_chat:
+    col1, col2 = st.columns([3, 1])
+    with col2:
+        if st.button("🗑️ Nouvelle discussion"):
+            st.session_state.messages = []
+            st.rerun()
+
     fichier = st.file_uploader("Joindre un fichier PDF ou TXT (optionnel)", type=["pdf", "txt"])
     doc_texte = ""
     if fichier:
@@ -76,8 +84,9 @@ if mode == "💬 Discussion & PDF":
             st.markdown(reponse)
         st.session_state.messages.append({"role": "assistant", "content": reponse})
 
-elif mode == "🎨 Créer une Image":
-    st.header("🎨 Studio Image ELIE IA (Vraie HD)")
+# ONGLET 2 : CRÉER UNE IMAGE
+with onglet_image:
+    st.subheader("🎨 Studio Image ELIE IA (Vraie HD)")
     desc = st.text_input("Décris précisément l'image que tu veux créer :")
     style = st.selectbox("Choisis le style de l'image :", [
         "Photo réaliste haute qualité",
@@ -116,8 +125,9 @@ elif mode == "🎨 Créer une Image":
             except Exception as e:
                 st.error(f"Erreur réseau : {e}")
 
-elif mode == "🗣️ Faire parler ELIE IA":
-    st.header("🗣️ Studio Vocal ELIE IA")
+# ONGLET 3 : FAIRE PARLER ELIE IA
+with onglet_voix:
+    st.subheader("🗣️ Studio Vocal ELIE IA")
     texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par ELIE IA (max 200 caractères) :")
     if st.button("Générer la voix 🔊") and texte_vocal:
         with st.spinner("Création de la voix en français..."):
