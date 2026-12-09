@@ -88,7 +88,7 @@ def analyser_image_envoyee(fichier_img, question):
             return rep.choices[0].message.content
         except Exception:
             continue
-    return "Désolé, le serveur d'analyse photo est occupé pour le moment."
+    return "Désolé, le serveur d'analyse photo est occupé."
 
 if os.path.exists("logo.png"):
     col_logo, col_titre = st.columns([1, 8])
@@ -117,21 +117,21 @@ with onglet_chat:
             st.session_state.dernier_audio = None
             st.rerun()
 
-    fichier = st.file_uploader("Joindre un fichier PDF, TXT ou une Photo (JPG/PNG) :", type=["pdf", "txt", "jpg", "jpeg", "png"])
+    fichier = st.file_uploader("Joindre un PDF, TXT ou une Photo :", type=["pdf", "txt", "jpg", "jpeg", "png"])
     doc_texte = ""
     est_photo = False
 
     if fichier:
         if fichier.type in ["image/jpeg", "image/png", "image/jpg"]:
             est_photo = True
-            st.image(fichier, width=250, caption="Photo prête à être analysée")
+            st.image(fichier, width=250)
         elif fichier.name.endswith(".pdf"):
             lecteur = PdfReader(fichier)
             doc_texte = "\n".join([p.extract_text() for p in lecteur.pages])[:12000]
-            st.success("Document PDF chargé !")
+            st.success("PDF chargé !")
         else:
             doc_texte = fichier.read().decode("utf-8", errors="ignore")[:12000]
-            st.success("Fichier texte chargé !")
+            st.success("Fichier chargé !")
 
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -141,7 +141,7 @@ with onglet_chat:
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
-            if "audio" in msg and msg["audio"]:
+            if msg.get("audio"):
                 st.audio(msg["audio"], format="audio/mp3")
 
     audio_enregistre = st.audio_input("🎙️ Parler au micro à NOVA-E")
@@ -152,13 +152,13 @@ with onglet_chat:
 
     if audio_enregistre is not None and audio_enregistre != st.session_state.dernier_audio:
         st.session_state.dernier_audio = audio_enregistre
-        with st.spinner("Écoute de ta voix..."):
+        with st.spinner("Écoute..."):
             texte_transcrit = transcrire_voix_whisper(audio_enregistre)
             if texte_transcrit:
                 prompt_final = texte_transcrit
                 est_message_vocal = True
             else:
-                st.warning("Je n'ai pas bien entendu, essaie de parler plus près du micro.")
+                st.warning("Parle un peu plus près du micro.")
     elif prompt_texte:
         prompt_final = prompt_texte
 
@@ -169,76 +169,65 @@ with onglet_chat:
 
         with st.chat_message("assistant"):
             if est_photo:
-                with st.spinner("Analyse de ta photo en cours..."):
+                with st.spinner("Analyse de la photo..."):
                     reponse = analyser_image_envoyee(fichier, prompt_final)
                     st.markdown(reponse)
             else:
-                with st.spinner("Réflexion en cours..."):
-                    contexte_sup = ""
-                    if doc_texte:
-                        contexte_sup += f"\n\nDocument :\n{doc_texte}"
-                    elif recherche_web:
-                        contexte_sup += rechercher_sur_le_web(prompt_final)
-
-                    messages_envoi = [{
-                        "role": "system",
-                        "content": "Tu es NOVA-E, une intelligence artificielle avancée créée par Elie. Réponds toujours uniquement en français de manière claire et complète. Utilise les infos Internet récentes si elles sont fournies."
-                    }]
+                with st.spinner("Réflexion..."):
+                    contexte_sup = f"\n\nDocument :\n{doc_texte}" if doc_texte else (rechercher_sur_le_web(prompt_final) if recherche_web else "")
+                    messages_envoi = [{"role": "system", "content": "Tu es NOVA-E, une IA avancee creee par Elie. Reponds toujours en francais de maniere claire et complete."}]
                     for m in st.session_state.messages[:-1]:
                         messages_envoi.append({"role": m["role"], "content": m["content"]})
                     messages_envoi.append({"role": "user", "content": prompt_final + contexte_sup})
-
                     reponse = demander_a_groq(messages_envoi)
                     st.markdown(reponse)
 
-            audio_reponse = None
-            if est_message_vocal:
-                audio_reponse = generer_audio_fr(reponse)
-                if audio_reponse:
-                    st.audio(audio_reponse, format="audio/mp3", autoplay=True)
+            audio_reponse = generer_audio_fr(reponse) if est_message_vocal else None
+            if audio_reponse:
+                st.audio(audio_reponse, format="audio/mp3", autoplay=True)
 
         st.session_state.messages.append({"role": "assistant", "content": reponse, "audio": audio_reponse})
 
 with onglet_image:
     st.subheader("🎨 Studio Image NOVA-E (Vraie HD)")
     desc = st.text_input("Décris précisément l'image que tu veux créer :")
-    style = st.selectbox("Choisis le style de l'image :", [
-        "Photo réaliste haute qualité",
-        "Animation 3D style Pixar",
-        "Illustration / Dessin numérique",
-        "Logo moderne professionnel"
-    ])
+    style = st.selectbox("Choisis le style :", ["Photo réaliste haute qualité", "Animation 3D style Pixar", "Illustration numérique", "Logo moderne professionnel"])
     if st.button("Générer l'image ✨") and desc:
-        with st.spinner("Création de l'image HD en cours..."):
-            consigne = (
-                "Translate the following French image description into a clear, literal English prompt. "
-                "Do not add introductory words or quotes. Only output the English prompt: "
-                f"{desc} ({style})"
-            )
-            trad = demander_a_groq([{"role": "user", "content": consigne}]) or desc
-            trad = trad.strip().strip('"')
-            
-            prompt_encode = urllib.parse.quote(trad)
+        with st.spinner("Création de l'image HD..."):
+            trad = demander_a_groq([{"role": "user", "content": f"Translate to literal English prompt only, no quotes: {desc} ({style})"}]) or desc
+            prompt_encode = urllib.parse.quote(trad.strip().strip('"'))
             graine = random.randint(1, 999999)
-            domaine_hd = "gen.pollinations" + ".ai"
-            url_image = f"https://{domaine_hd}/image/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true"
-            headers = {"Authorization": f"Bearer {st.secrets['CLE_POLLINATIONS']}"}
-            
+            image_trouvee = None
+
             try:
-                reponse_img = requests.get(url_image, headers=headers, timeout=60)
-                if reponse_img.status_code == 200:
-                    st.image(reponse_img.content, caption=desc, width=600)
-                    st.download_button(
-                        label="⬇️ Télécharger l'image HD",
-                        data=reponse_img.content,
-                        file_name="novae_image_hd.jpg",
-                        mime="image/jpeg"
-                    )
-                else:
-                    st.error(f"Erreur serveur image (code {reponse_img.status_code}) : {reponse_img.text[:200]}")
-            except Exception as e:
-                st.error(f"Erreur réseau : {e}")
+                dom1 = "gen.pollinations" + ".ai"
+                rep1 = requests.get(f"https://{dom1}/image/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&nologo=true", headers={"Authorization": f"Bearer {st.secrets['CLE_POLLINATIONS']}"}, timeout=45)
+                if rep1.status_code == 200 and len(rep1.content) > 5000:
+                    image_trouvee = rep1.content
+            except Exception:
+                pass
+
+            if not image_trouvee:
+                try:
+                    dom2 = "image.pollinations" + ".ai"
+                    rep2 = requests.get(f"https://{dom2}/prompt/{prompt_encode}?model=flux&width=1024&height=1024&seed={graine}&enhance=true&nologo=true", timeout=45)
+                    if rep2.status_code == 200 and len(rep2.content) > 5000:
+                        image_trouvee = rep2.content
+                except Exception:
+                    pass
+
+            if image_trouvee:
+                st.image(image_trouvee, caption=desc, width=600)
+                st.download_button("⬇️ Télécharger l'image HD", data=image_trouvee, file_name="novae_image_hd.jpg", mime="image/jpeg")
+            else:
+                st.error("Serveur image occupé, réessaie dans 10 secondes.")
 
 with onglet_voix:
     st.subheader("🗣️ Studio Vocal NOVA-E")
     texte_vocal = st.text_area("Écris le texte que tu veux faire lire à voix haute par NOVA-E (max 200 caractères) :")
+    if st.button("Générer la voix 🔊") and texte_vocal:
+        with st.spinner("Création de la voix en français..."):
+            audio_studio = generer_audio_fr(texte_vocal)
+            if audio_studio:
+                st.audio(audio_studio, format="audio/mp3")
+            else:
