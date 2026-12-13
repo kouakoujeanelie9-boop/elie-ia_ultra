@@ -1,5 +1,7 @@
-groq
 streamlit
-pypdf
-requests
-duckduckgo-search
+fastapi
+uvicorn
+python-multipart
+openai
+gtts
+ddgs
