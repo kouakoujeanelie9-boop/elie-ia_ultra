@@ -1,15 +1,19 @@
+import os
+import uuid
+import base64
 from fastapi import FastAPI, UploadFile, File
 from fastapi.responses import JSONResponse, FileResponse
 from openai import OpenAI
 from gtts import gTTS
-import uuid
-import os
 
 app = FastAPI(title="NOVA‑E")
 
+# Client OpenAI
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
-# --- Analyse d'image ---
+# ---------------------------------------------------------
+# 1. ANALYSE D’IMAGE
+# ---------------------------------------------------------
 @app.post("/analyze-image")
 async def analyze_image(file: UploadFile = File(...)):
     image_bytes = await file.read()
@@ -18,14 +22,23 @@ async def analyze_image(file: UploadFile = File(...)):
         model="gpt-4o-mini",
         messages=[
             {"role": "system", "content": "Tu es NOVA‑E, une IA experte en analyse d’images."},
-            {"role": "user", "content": "Analyse cette image."}
-        ],
-        files=[{"name": file.filename, "mime_type": file.content_type, "data": image_bytes}]
+            {
+                "role": "user",
+                "content": [
+                    {"type": "input_text", "text": "Analyse cette image."},
+                    {"type": "input_image", "image": image_bytes}
+                ]
+            }
+        ]
     )
 
-    return {"analysis": response.choices[0].message["content"]}
+    analysis = response.choices[0].message["content"]
+    return {"analysis": analysis}
 
-# --- Génération d'image ---
+
+# ---------------------------------------------------------
+# 2. GÉNÉRATION D’IMAGE
+# ---------------------------------------------------------
 @app.post("/generate-image")
 async def generate_image(prompt: str):
     result = client.images.generate(
@@ -35,14 +48,18 @@ async def generate_image(prompt: str):
     )
 
     image_base64 = result.data[0].b64_json
-    image_path = f"generated_{uuid.uuid4()}.png"
+    image_bytes = base64.b64decode(image_base64)
 
+    image_path = f"generated_{uuid.uuid4()}.png"
     with open(image_path, "wb") as f:
-        f.write(base64.b64decode(image_base64))
+        f.write(image_bytes)
 
     return FileResponse(image_path)
 
-# --- Réponse vocale ---
+
+# ---------------------------------------------------------
+# 3. RÉPONSE VOCALE (TTS)
+# ---------------------------------------------------------
 @app.post("/talk")
 async def talk_to_nova(text: str):
     # Réponse textuelle de NOVA‑E
@@ -57,7 +74,9 @@ async def talk_to_nova(text: str):
     nova_reply = response.choices[0].message["content"]
 
     # Génération audio
-    audio_path = f"nova_voice_{uuid.uuid4()}.mp3"
+    os.makedirs("audio", exist_ok=True)
+    audio_path = f"audio/nova_voice_{uuid.uuid4()}.mp3"
+
     tts = gTTS(nova_reply, lang="fr")
     tts.save(audio_path)
 
