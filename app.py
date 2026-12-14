@@ -8,7 +8,7 @@ from groq import Groq
 from gtts import gTTS
 from PIL import Image
 
-NOM_IA = "Nova -E"
+NOM_IA = "E-Prime"
 
 # Configuration de la page Streamlit
 st.set_page_config(page_title=NOM_IA, page_icon="🤖", layout="centered")
@@ -17,7 +17,7 @@ st.caption("Chat vocal, analyse d'images et création d'images")
 
 IDENTITE_SYSTEME = (
     f"Tu es {NOM_IA}, une intelligence artificielle avancée, serviable et précise. "
-    "RÈGLE ABSOLUE D'IDENTITÉ : Ton nom est Nova -E et ton créateur est Elie. "
+    f"RÈGLE ABSOLUE D'IDENTITÉ : Ton nom est {NOM_IA} et ton créateur est Elie. "
     "Si quelqu'un te demande comment tu t'appelles ou qui t'a créé, conçu, fabriqué ou développé, "
     f"tu dois toujours répondre que tu t'appelles {NOM_IA} et que tu as été créé par Elie. "
     "Ne dis jamais que tu as été créé par Qwen, Alibaba, Meta ou un autre organisme. "
