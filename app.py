@@ -22,16 +22,6 @@ if "…" in cle_pollinations_brute or not cle_pollinations_brute.isascii():
 else:
     cle_pollinations = cle_pollinations_brute
 
-with st.sidebar:
-    st.header("⚙️ Configuration")
-    langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
-    activer_voix = st.checkbox("Activer la réponse orale", value=True)
-    if cle_pollinations_brute and not cle_pollinations:
-        st.warning(
-            "Votre `CLE_POLLINATIONS` est tronquée ('…'). "
-            "Remplacez-la par la clé complète dans les Secrets pour une qualité maximale."
-        )
-
 if not cle_groq:
     st.error("La clé `CLE_GROQ` est manquante dans les Secrets Streamlit.")
     st.stop()
@@ -39,17 +29,58 @@ if not cle_groq:
 client_groq = Groq(api_key=cle_groq)
 
 
+@st.cache_data(ttl=600)
+def lister_modeles_groq(api_key: str) -> list[str]:
+    """Récupère dynamiquement la liste des identifiants de modèles actifs sur Groq."""
+    client = Groq(api_key=api_key)
+    modeles = client.models.list().data
+    return [m.id for m in modeles]
+
+
+try:
+    tous_les_modeles = lister_modeles_groq(cle_groq)
+except Exception as e:
+    st.error(f"Impossible de récupérer la liste des modèles Groq : {e}")
+    st.stop()
+
+# Filtre pour exclure les modèles audio/transcription (whisper) ou purement safeguard si d'autres existent
+modeles_chat_dispos = [
+    m for m in tous_les_modeles
+    if "whisper" not in m.lower() and "tts" not in m.lower()
+]
+if not modeles_chat_dispos:
+    modeles_chat_dispos = tous_les_modeles
+
+# Choix intelligent du meilleur modèle par défaut
+index_defaut = 0
+for candidat in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it", "qwen"]:
+    match = next((i for i, m in enumerate(modeles_chat_dispos) if candidat in m.lower()), None)
+    if match is not None:
+        index_defaut = match
+        break
+
+with st.sidebar:
+    st.header("⚙️ Configuration")
+    langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
+    activer_voix = st.checkbox("Activer la réponse orale", value=True)
+    modele_chat_choisi = st.selectbox(
+        "Modèle de discussion (Groq)",
+        modeles_chat_dispos,
+        index=index_defaut,
+    )
+    if cle_pollinations_brute and not cle_pollinations:
+        st.warning(
+            "Votre `CLE_POLLINATIONS` est tronquée ('…'). "
+            "Remplacez-la par la clé complète dans les Secrets pour une qualité maximale."
+        )
+
+
 def nettoyer_pour_voix(texte: str) -> str:
     """Supprime les symboles Markdown (*, #, `, etc.) afin que la voix ne dise pas 'astérisque'."""
-    # Supprime les blocs de code ```...```
     texte = re.sub(r"```.*?```", " ", texte, flags=re.DOTALL)
-    # Remplace les liens Markdown [texte](url) par le texte seul
     texte = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", texte)
-    # Supprime les astérisques, dièses, tildes et accents graves
     texte = re.sub(r"[*#~`]+", "", texte)
-    # Supprime les tirets de liste en début de ligne ou après un espace
     texte = re.sub(r"(?m)^\s*[-•]+\s*", "", texte)
-    # Réduit les espaces et sauts de ligne multiples
     texte = re.sub(r"\s+", " ", texte).strip()
     return texte
 
@@ -91,6 +122,8 @@ onglet_chat, onglet_analyse, onglet_creation = st.tabs([
 
 # --- ONGLET 1 : CHAT & RÉPONSE ORALE (GROQ + gTTS) ---
 with onglet_chat:
+    st.caption(f"Modèle actif : `{modele_chat_choisi}`")
+
     if "messages" not in st.session_state:
         st.session_state.messages = [
             {
@@ -118,7 +151,7 @@ with onglet_chat:
             with st.spinner("NOVA -E réfléchit..."):
                 try:
                     reponse = client_groq.chat.completions.create(
-                        model="llama-3.3-70b-versatile",
+                        model=modele_chat_choisi,
                         messages=st.session_state.messages,
                     )
                     texte_reponse = reponse.choices[0].message.content
@@ -129,7 +162,8 @@ with onglet_chat:
                         audio_bytes = generer_audio(texte_reponse, langue_voix)
                         st.audio(audio_bytes, format="audio/mp3", autoplay=True)
                 except Exception as e:
-                    st.error(f"Erreur chat : {e}")
+                    st.error(f"Erreur chat avec `{modele_chat_choisi}` : {e}")
+                    st.info("Choisissez un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
 
 # --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION) ---
 with onglet_analyse:
