@@ -13,6 +13,15 @@ st.set_page_config(page_title="NOVA -E", page_icon="🤖", layout="centered")
 st.title("🤖 NOVA -E")
 st.caption("Chat vocal, analyse d'images et création d'images")
 
+IDENTITE_SYSTEME = (
+    "Tu es NOVA -E, une intelligence artificielle avancée, serviable et précise. "
+    "RÈGLE ABSOLUE D'IDENTITÉ : Ton créateur est Elie. "
+    "Si quelqu'un te demande qui t'a créé, conçu, fabriqué ou développé, tu dois toujours répondre "
+    "que tu as été créé par Elie. Ne dis jamais que tu as été créé par Qwen, Alibaba, Meta ou un autre organisme. "
+    "Tu réponds toujours en français de manière claire et naturelle, "
+    "avec des phrases fluides adaptées à la lecture à voix haute sans abuser des symboles."
+)
+
 # Récupération et nettoyage des clés depuis Streamlit Secrets
 cle_groq = st.secrets.get("CLE_GROQ", "").strip()
 cle_pollinations_brute = st.secrets.get("CLE_POLLINATIONS", "").strip()
@@ -43,7 +52,6 @@ except Exception as e:
     st.error(f"Impossible de récupérer la liste des modèles Groq : {e}")
     st.stop()
 
-# Filtre pour exclure les modèles audio/transcription (whisper) ou purement safeguard si d'autres existent
 modeles_chat_dispos = [
     m for m in tous_les_modeles
     if "whisper" not in m.lower() and "tts" not in m.lower()
@@ -51,9 +59,9 @@ modeles_chat_dispos = [
 if not modeles_chat_dispos:
     modeles_chat_dispos = tous_les_modeles
 
-# Choix intelligent du meilleur modèle par défaut
+# Priorité aux modèles Llama / Gemma avant Qwen
 index_defaut = 0
-for candidat in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "gemma2-9b-it", "qwen"]:
+for candidat in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "llama", "gemma"]:
     match = next((i for i, m in enumerate(modeles_chat_dispos) if candidat in m.lower()), None)
     if match is not None:
         index_defaut = match
@@ -68,6 +76,10 @@ with st.sidebar:
         modeles_chat_dispos,
         index=index_defaut,
     )
+    if st.button("🔄 Nouvelle conversation"):
+        st.session_state.messages = [{"role": "system", "content": IDENTITE_SYSTEME}]
+        st.rerun()
+
     if cle_pollinations_brute and not cle_pollinations:
         st.warning(
             "Votre `CLE_POLLINATIONS` est tronquée ('…'). "
@@ -122,19 +134,12 @@ onglet_chat, onglet_analyse, onglet_creation = st.tabs([
 
 # --- ONGLET 1 : CHAT & RÉPONSE ORALE (GROQ + gTTS) ---
 with onglet_chat:
-    st.caption(f"Modèle actif : `{modele_chat_choisi}`")
+    st.caption(f"Modèle actif : `{modele_chat_choisi}` • Créateur : Elie")
 
     if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {
-                "role": "system",
-                "content": (
-                    "Tu es NOVA -E, une intelligence artificielle avancée, serviable et précise. "
-                    "Tu réponds toujours en français de manière claire et naturelle, "
-                    "avec des phrases fluides adaptées à la lecture à voix haute sans abuser des symboles."
-                ),
-            }
-        ]
+        st.session_state.messages = [{"role": "system", "content": IDENTITE_SYSTEME}]
+    else:
+        st.session_state.messages[0] = {"role": "system", "content": IDENTITE_SYSTEME}
 
     for msg in st.session_state.messages:
         if msg["role"] != "system":
@@ -195,6 +200,7 @@ with onglet_analyse:
                     payload = {
                         "model": "openai",
                         "messages": [
+                            {"role": "system", "content": IDENTITE_SYSTEME},
                             {
                                 "role": "user",
                                 "content": [
@@ -204,7 +210,7 @@ with onglet_analyse:
                                         "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
                                     },
                                 ],
-                            }
+                            },
                         ],
                     }
 
