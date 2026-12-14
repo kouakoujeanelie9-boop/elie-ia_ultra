@@ -13,7 +13,7 @@ NOM_IA = "ElieMind"
 # Configuration de la page Streamlit
 st.set_page_config(page_title=NOM_IA, page_icon="🤖", layout="centered")
 st.title(f"🤖 {NOM_IA}")
-st.caption("Chat vocal, analyse d'images et création d'images")
+st.caption("Parlez à voix haute, discutez, analysez et créez des images")
 
 IDENTITE_SYSTEME = (
     f"Tu es {NOM_IA}, une intelligence artificielle avancée, serviable et précise. "
@@ -55,6 +55,16 @@ except Exception as e:
     st.error(f"Impossible de récupérer la liste des modèles Groq : {e}")
     st.stop()
 
+# Modèles de transcription vocale (Whisper)
+modeles_whisper_dispos = [m for m in tous_les_modeles if "whisper" in m.lower()]
+index_whisper_defaut = 0
+for candidat_w in ["whisper-large-v3-turbo", "whisper-large-v3", "whisper"]:
+    match_w = next((i for i, m in enumerate(modeles_whisper_dispos) if candidat_w in m.lower()), None)
+    if match_w is not None:
+        index_whisper_defaut = match_w
+        break
+
+# Modèles de discussion (hors Whisper / TTS)
 modeles_chat_dispos = [
     m for m in tous_les_modeles
     if "whisper" not in m.lower() and "tts" not in m.lower()
@@ -62,7 +72,6 @@ modeles_chat_dispos = [
 if not modeles_chat_dispos:
     modeles_chat_dispos = tous_les_modeles
 
-# Priorité à openai/gpt-oss-safeguard-20b par défaut
 index_defaut = 0
 for candidat in [
     "openai/gpt-oss-safeguard-20b",
@@ -80,13 +89,24 @@ with st.sidebar:
     st.header("⚙️ Configuration")
     langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
     activer_voix = st.checkbox("Activer la réponse orale", value=True)
+    envoi_auto_vocal = st.checkbox("Envoyer automatiquement après la dictée", value=True)
     modele_chat_choisi = st.selectbox(
         "Modèle de discussion (Groq)",
         modeles_chat_dispos,
         index=index_defaut,
     )
+    if modeles_whisper_dispos:
+        modele_whisper_choisi = st.selectbox(
+            "Modèle de reconnaissance vocale",
+            modeles_whisper_dispos,
+            index=index_whisper_defaut,
+        )
+    else:
+        modele_whisper_choisi = "whisper-large-v3-turbo"
+
     if st.button("🔄 Nouvelle conversation"):
         st.session_state.messages = [{"role": "system", "content": IDENTITE_SYSTEME}]
+        st.session_state.dernier_audio_hash = None
         st.rerun()
 
     if cle_pollinations_brute and not cle_pollinations:
@@ -118,6 +138,43 @@ def generer_audio(texte: str, lang: str = "fr") -> io.BytesIO:
     return audio_fp
 
 
+def transcrire_audio_groq(audio_bytes_data: bytes, nom_fichier: str, modele: str, lang: str) -> str:
+    """Transcrit un enregistrement vocal en texte via Whisper sur Groq."""
+    fichier_audio = io.BytesIO(audio_bytes_data)
+    fichier_audio.name = nom_fichier or "enregistrement.wav"
+    transcription = client_groq.audio.transcriptions.create(
+        file=fichier_audio,
+        model=modele,
+        language=lang,
+    )
+    return (transcription.text or "").strip()
+
+
+def envoyer_message_et_repondre(texte_utilisateur: str):
+    """Ajoute le message utilisateur, obtient la réponse d'ElieMind et génère l'audio."""
+    st.session_state.messages.append({"role": "user", "content": texte_utilisateur})
+    with st.chat_message("user"):
+        st.markdown(texte_utilisateur)
+
+    with st.chat_message("assistant"):
+        with st.spinner(f"{NOM_IA} réfléchit..."):
+            try:
+                reponse = client_groq.chat.completions.create(
+                    model=modele_chat_choisi,
+                    messages=st.session_state.messages,
+                )
+                texte_reponse = reponse.choices[0].message.content
+                st.markdown(texte_reponse)
+                st.session_state.messages.append({"role": "assistant", "content": texte_reponse})
+
+                if activer_voix:
+                    audio_bytes = generer_audio(texte_reponse, langue_voix)
+                    st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+            except Exception as e:
+                st.error(f"Erreur chat avec `{modele_chat_choisi}` : {e}")
+                st.info("Choisissez un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
+
+
 def preparer_image_b64(fichier, max_chars: int = 13000) -> str:
     """Compresse et encode l'image en base64 sous la limite de caractères indiquée."""
     img_originale = Image.open(fichier).convert("RGB")
@@ -141,7 +198,7 @@ onglet_chat, onglet_analyse, onglet_creation = st.tabs([
     "🎨 Créer une image",
 ])
 
-# --- ONGLET 1 : CHAT & RÉPONSE ORALE (GROQ + gTTS) ---
+# --- ONGLET 1 : CHAT VOCAL & ÉCRIT (GROQ WHISPER + CHAT + gTTS) ---
 with onglet_chat:
     st.caption(f"Modèle actif : `{modele_chat_choisi}` • Créateur : Elie")
 
@@ -150,34 +207,49 @@ with onglet_chat:
     else:
         st.session_state.messages[0] = {"role": "system", "content": IDENTITE_SYSTEME}
 
+    if "dernier_audio_hash" not in st.session_state:
+        st.session_state.dernier_audio_hash = None
+
     for msg in st.session_state.messages:
         if msg["role"] != "system":
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
 
-    prompt = st.chat_input(f"Posez votre question à {NOM_IA}...")
-    if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
+    # Zone de parole à voix haute via le micro du navigateur
+    audio_entree = st.audio_input("🎤 Parlez à voix haute à ElieMind")
+    message_a_envoyer = None
 
-        with st.chat_message("assistant"):
-            with st.spinner(f"{NOM_IA} réfléchit..."):
+    if audio_entree is not None:
+        audio_bytes_lus = audio_entree.getvalue()
+        empreinte_audio = hash(audio_bytes_lus)
+        if empreinte_audio != st.session_state.dernier_audio_hash:
+            st.session_state.dernier_audio_hash = empreinte_audio
+            with st.spinner("Transcription de votre voix..."):
                 try:
-                    reponse = client_groq.chat.completions.create(
-                        model=modele_chat_choisi,
-                        messages=st.session_state.messages,
+                    texte_dicte = transcrire_audio_groq(
+                        audio_bytes_lus,
+                        getattr(audio_entree, "name", "enregistrement.wav"),
+                        modele_whisper_choisi,
+                        langue_voix,
                     )
-                    texte_reponse = reponse.choices[0].message.content
-                    st.markdown(texte_reponse)
-                    st.session_state.messages.append({"role": "assistant", "content": texte_reponse})
-
-                    if activer_voix:
-                        audio_bytes = generer_audio(texte_reponse, langue_voix)
-                        st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+                    if texte_dicte:
+                        st.info(f"🗣️ Vous avez dit : *{texte_dicte}*")
+                        if envoi_auto_vocal:
+                            message_a_envoyer = texte_dicte
+                        else:
+                            st.session_state.brouillon_vocal = texte_dicte
+                    else:
+                        st.warning("Aucune parole détectée. Réessayez en parlant plus près du micro.")
                 except Exception as e:
-                    st.error(f"Erreur chat avec `{modele_chat_choisi}` : {e}")
-                    st.info("Choisissez un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
+                    st.error(f"Erreur reconnaissance vocale : {e}")
+
+    # Zone de saisie texte classique
+    prompt = st.chat_input(f"Ou écrivez votre message à {NOM_IA}...")
+    if prompt:
+        message_a_envoyer = prompt
+
+    if message_a_envoyer:
+        envoyer_message_et_repondre(message_a_envoyer)
 
 # --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION) ---
 with onglet_analyse:
