@@ -12,14 +12,21 @@ st.set_page_config(page_title="NOVA -E", page_icon="🤖", layout="centered")
 st.title("🤖 NOVA -E")
 st.caption("Chat vocal, analyse d'images et création d'images")
 
-# Récupération de vos clés depuis Streamlit Secrets
-cle_groq = st.secrets.get("CLE_GROQ", "")
-cle_pollinations = st.secrets.get("CLE_POLLINATIONS", "")
+# Récupération et nettoyage des clés depuis Streamlit Secrets
+cle_groq = st.secrets.get("CLE_GROQ", "").strip()
+cle_pollinations_brute = st.secrets.get("CLE_POLLINATIONS", "").strip()
+
+if "…" in cle_pollinations_brute or not cle_pollinations_brute.isascii():
+    cle_pollinations = ""
+else:
+    cle_pollinations = cle_pollinations_brute
 
 with st.sidebar:
     st.header("⚙️ Configuration")
     langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
     activer_voix = st.checkbox("Activer la réponse orale", value=True)
+    if cle_pollinations_brute and not cle_pollinations:
+        st.warning("Votre `CLE_POLLINATIONS` est tronquée ('…'). Remplacez-la par la clé complète dans les Secrets pour une qualité maximale.")
 
 if not cle_groq:
     st.error("La clé `CLE_GROQ` est manquante dans les Secrets Streamlit.")
@@ -34,6 +41,20 @@ def generer_audio(texte: str, lang: str = "fr") -> io.BytesIO:
     tts.write_to_fp(audio_fp)
     audio_fp.seek(0)
     return audio_fp
+
+# Fonction pour compresser l'image sous une limite stricte de caractères base64
+def preparer_image_b64(fichier, max_chars: int = 13000) -> str:
+    img_originale = Image.open(fichier).convert("RGB")
+    for taille in [800, 600, 450, 350, 256, 200]:
+        for qualite in [80, 65, 50, 35, 25]:
+            img = img_originale.copy()
+            img.thumbnail((taille, taille))
+            buffer = io.BytesIO()
+            img.save(buffer, format="JPEG", quality=qualite)
+            b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
+            if len(b64) <= max_chars:
+                return b64
+    return b64
 
 # Onglets pour les 3 fonctionnalités
 onglet_chat, onglet_analyse, onglet_creation = st.tabs([
@@ -80,7 +101,7 @@ with onglet_chat:
                 except Exception as e:
                     st.error(f"Erreur chat : {e}")
 
-# --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION GRATUIT) ---
+# --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION) ---
 with onglet_analyse:
     st.subheader("Analyser une photo ou un document")
     fichier_image = st.file_uploader("Choisissez une image (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"])
@@ -91,16 +112,17 @@ with onglet_analyse:
         if st.button("🔍 Lancer l'analyse"):
             with st.spinner("NOVA -E analyse l'image..."):
                 try:
-                    # Redimensionnement et compression de l'image
-                    img = Image.open(fichier_image).convert("RGB")
-                    img.thumbnail((800, 800))
-                    buffer = io.BytesIO()
-                    img.save(buffer, format="JPEG", quality=80)
-                    image_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
+                    # Si on a une clé Pollinations valide, on garde une haute résolution (100 000 chars),
+                    # sinon on compresse sous 13 000 chars pour l'API gratuite sans clé.
+                    limite_taille = 100000 if cle_pollinations else 13000
+                    image_b64 = preparer_image_b64(fichier_image, max_chars=limite_taille)
 
                     headers = {"Content-Type": "application/json"}
                     if cle_pollinations:
                         headers["Authorization"] = f"Bearer {cle_pollinations}"
+                        url_vision = "https://gen.pollinations.ai/v1/chat/completions"
+                    else:
+                        url_vision = "https://text.pollinations.ai/openai"
 
                     payload = {
                         "model": "openai",
@@ -119,7 +141,7 @@ with onglet_analyse:
                     }
 
                     res = requests.post(
-                        "https://text.pollinations.ai/openai",
+                        url_vision,
                         headers=headers,
                         json=payload,
                         timeout=60
@@ -140,7 +162,7 @@ with onglet_analyse:
                 except Exception as e:
                     st.error(f"Erreur analyse : {e}")
 
-# --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE GRATUIT) ---
+# --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE) ---
 with onglet_creation:
     st.subheader("Générer une image avec NOVA -E")
     description_image = st.text_area(
