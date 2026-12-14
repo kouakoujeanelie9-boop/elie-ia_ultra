@@ -13,7 +13,7 @@ NOM_IA = "ElieMind"
 # Configuration de la page Streamlit
 st.set_page_config(page_title=NOM_IA, page_icon="🤖", layout="centered")
 st.title(f"🤖 {NOM_IA}")
-st.caption("Parlez à voix haute, discutez, analysez et créez des images")
+st.caption("Assistant vocal, multimodal (texte + image + voix) et créateur d'images")
 
 IDENTITE_SYSTEME = (
     f"Tu es {NOM_IA}, une intelligence artificielle avancée, serviable et précise. "
@@ -55,7 +55,6 @@ except Exception as e:
     st.error(f"Impossible de récupérer la liste des modèles Groq : {e}")
     st.stop()
 
-# Modèles de transcription vocale (Whisper)
 modeles_whisper_dispos = [m for m in tous_les_modeles if "whisper" in m.lower()]
 index_whisper_defaut = 0
 for candidat_w in ["whisper-large-v3-turbo", "whisper-large-v3", "whisper"]:
@@ -64,7 +63,6 @@ for candidat_w in ["whisper-large-v3-turbo", "whisper-large-v3", "whisper"]:
         index_whisper_defaut = match_w
         break
 
-# Modèles de discussion (hors Whisper / TTS)
 modeles_chat_dispos = [
     m for m in tous_les_modeles
     if "whisper" not in m.lower() and "tts" not in m.lower()
@@ -107,6 +105,8 @@ with st.sidebar:
     if st.button("🔄 Nouvelle conversation"):
         st.session_state.messages = [{"role": "system", "content": IDENTITE_SYSTEME}]
         st.session_state.dernier_audio_hash = None
+        st.session_state.image_chat_b64 = None
+        st.session_state.image_chat_nom = None
         st.rerun()
 
     if cle_pollinations_brute and not cle_pollinations:
@@ -150,31 +150,6 @@ def transcrire_audio_groq(audio_bytes_data: bytes, nom_fichier: str, modele: str
     return (transcription.text or "").strip()
 
 
-def envoyer_message_et_repondre(texte_utilisateur: str):
-    """Ajoute le message utilisateur, obtient la réponse d'ElieMind et génère l'audio."""
-    st.session_state.messages.append({"role": "user", "content": texte_utilisateur})
-    with st.chat_message("user"):
-        st.markdown(texte_utilisateur)
-
-    with st.chat_message("assistant"):
-        with st.spinner(f"{NOM_IA} réfléchit..."):
-            try:
-                reponse = client_groq.chat.completions.create(
-                    model=modele_chat_choisi,
-                    messages=st.session_state.messages,
-                )
-                texte_reponse = reponse.choices[0].message.content
-                st.markdown(texte_reponse)
-                st.session_state.messages.append({"role": "assistant", "content": texte_reponse})
-
-                if activer_voix:
-                    audio_bytes = generer_audio(texte_reponse, langue_voix)
-                    st.audio(audio_bytes, format="audio/mp3", autoplay=True)
-            except Exception as e:
-                st.error(f"Erreur chat avec `{modele_chat_choisi}` : {e}")
-                st.info("Choisissez un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
-
-
 def preparer_image_b64(fichier, max_chars: int = 13000) -> str:
     """Compresse et encode l'image en base64 sous la limite de caractères indiquée."""
     img_originale = Image.open(fichier).convert("RGB")
@@ -191,6 +166,72 @@ def preparer_image_b64(fichier, max_chars: int = 13000) -> str:
     return b64
 
 
+def interroger_vision_pollinations(question: str, image_b64: str) -> str:
+    """Analyse une image avec Pollinations Vision et retourne la réponse."""
+    headers = {"Content-Type": "application/json"}
+    if cle_pollinations:
+        headers["Authorization"] = f"Bearer {cle_pollinations}"
+        url_vision = "https://gen.pollinations.ai/v1/chat/completions"
+    else:
+        url_vision = "https://text.pollinations.ai/openai"
+
+    payload = {
+        "model": "openai",
+        "messages": [
+            {"role": "system", "content": IDENTITE_SYSTEME},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": question},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
+                    },
+                ],
+            },
+        ],
+    }
+
+    res = requests.post(url_vision, headers=headers, json=payload, timeout=60)
+    if res.status_code == 200:
+        data = res.json()
+        return data["choices"][0]["message"]["content"]
+    raise RuntimeError(f"Erreur serveur Vision (code {res.status_code}) : {res.text}")
+
+
+def envoyer_message_et_repondre(texte_utilisateur: str, image_jointe_b64: str | None = None):
+    """Envoie un message texte (ou multimodal avec image jointe) à ElieMind."""
+    affichage_user = texte_utilisateur
+    if image_jointe_b64:
+        affichage_user = f"🖼️ *[Image jointe]* {texte_utilisateur}"
+
+    st.session_state.messages.append({"role": "user", "content": affichage_user})
+    with st.chat_message("user"):
+        st.markdown(affichage_user)
+
+    with st.chat_message("assistant"):
+        with st.spinner(f"{NOM_IA} réfléchit..."):
+            try:
+                if image_jointe_b64:
+                    texte_reponse = interroger_vision_pollinations(texte_utilisateur, image_jointe_b64)
+                else:
+                    reponse = client_groq.chat.completions.create(
+                        model=modele_chat_choisi,
+                        messages=st.session_state.messages,
+                    )
+                    texte_reponse = reponse.choices[0].message.content
+
+                st.markdown(texte_reponse)
+                st.session_state.messages.append({"role": "assistant", "content": texte_reponse})
+
+                if activer_voix:
+                    audio_bytes = generer_audio(texte_reponse, langue_voix)
+                    st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+            except Exception as e:
+                st.error(f"Erreur avec `{modele_chat_choisi}` : {e}")
+                st.info("Choisissez un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
+
+
 # Onglets pour les 3 fonctionnalités
 onglet_chat, onglet_analyse, onglet_creation = st.tabs([
     "💬 Discussion & Voix",
@@ -198,7 +239,7 @@ onglet_chat, onglet_analyse, onglet_creation = st.tabs([
     "🎨 Créer une image",
 ])
 
-# --- ONGLET 1 : CHAT VOCAL & ÉCRIT (GROQ WHISPER + CHAT + gTTS) ---
+# --- ONGLET 1 : CHAT MULTIMODAL + VOCAL + RACCOURCIS ---
 with onglet_chat:
     st.caption(f"Modèle actif : `{modele_chat_choisi}` • Créateur : Elie")
 
@@ -210,14 +251,52 @@ with onglet_chat:
     if "dernier_audio_hash" not in st.session_state:
         st.session_state.dernier_audio_hash = None
 
+    if "image_chat_b64" not in st.session_state:
+        st.session_state.image_chat_b64 = None
+        st.session_state.image_chat_nom = None
+
     for msg in st.session_state.messages:
         if msg["role"] != "system":
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
 
-    # Zone de parole à voix haute via le micro du navigateur
+    # Pièce jointe image directement dans le fil de discussion (style Gemini)
+    with st.expander("📎 Joindre une image à la discussion", expanded=False):
+        piece_jointe = st.file_uploader(
+            "Ajouter une photo pour en parler dans le chat",
+            type=["jpg", "jpeg", "png", "webp"],
+            key="uploader_chat_gemini",
+        )
+        if piece_jointe is not None:
+            limite_taille = 100000 if cle_pollinations else 13000
+            st.session_state.image_chat_b64 = preparer_image_b64(piece_jointe, max_chars=limite_taille)
+            st.session_state.image_chat_nom = piece_jointe.name
+            st.image(piece_jointe, caption=f"Image jointe : {piece_jointe.name}", use_container_width=True)
+
+        if st.session_state.image_chat_b64 and st.button("🗑️ Retirer l'image jointe"):
+            st.session_state.image_chat_b64 = None
+            st.session_state.image_chat_nom = None
+            st.rerun()
+
+    if st.session_state.image_chat_b64:
+        st.info(f"🖼️ Image active dans le chat : **{st.session_state.image_chat_nom}** — posez votre question ci-dessous.")
+
+    # Boutons de raccourcis rapides
+    st.markdown("**⚡ Actions rapides :**")
+    col_r1, col_r2, col_r3, col_r4 = st.columns(4)
+    action_rapide = None
+    if col_r1.button("📝 Résumer"):
+        action_rapide = "Fais un résumé clair et structuré de notre dernier échange ou de l'image jointe."
+    if col_r2.button("💡 Simplifier"):
+        action_rapide = "Explique cela de manière très simple, comme à un débutant."
+    if col_r3.button("🌍 Traduire"):
+        action_rapide = "Traduis le dernier contenu en anglais naturel."
+    if col_r4.button("💻 Coder"):
+        action_rapide = "Aide-moi à écrire ou corriger du code propre et bien expliqué."
+
+    # Zone de parole à voix haute via le micro
     audio_entree = st.audio_input("🎤 Parlez à voix haute à ElieMind")
-    message_a_envoyer = None
+    message_a_envoyer = action_rapide
 
     if audio_entree is not None:
         audio_bytes_lus = audio_entree.getvalue()
@@ -236,27 +315,26 @@ with onglet_chat:
                         st.info(f"🗣️ Vous avez dit : *{texte_dicte}*")
                         if envoi_auto_vocal:
                             message_a_envoyer = texte_dicte
-                        else:
-                            st.session_state.brouillon_vocal = texte_dicte
                     else:
                         st.warning("Aucune parole détectée. Réessayez en parlant plus près du micro.")
                 except Exception as e:
                     st.error(f"Erreur reconnaissance vocale : {e}")
 
     # Zone de saisie texte classique
-    prompt = st.chat_input(f"Ou écrivez votre message à {NOM_IA}...")
+    prompt = st.chat_input(f"Parlez ou écrivez à {NOM_IA}...")
     if prompt:
         message_a_envoyer = prompt
 
     if message_a_envoyer:
-        envoyer_message_et_repondre(message_a_envoyer)
+        envoyer_message_et_repondre(message_a_envoyer, st.session_state.image_chat_b64)
 
-# --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION) ---
+# --- ONGLET 2 : ANALYSE D'IMAGES DÉDIÉE ---
 with onglet_analyse:
     st.subheader("Analyser une photo ou un document")
     fichier_image = st.file_uploader(
         "Choisissez une image (JPG, PNG, WEBP)",
         type=["jpg", "jpeg", "png", "webp"],
+        key="uploader_analyse_dedie",
     )
     question_image = st.text_input(
         "Que voulez-vous savoir sur cette image ?",
@@ -270,54 +348,17 @@ with onglet_analyse:
                 try:
                     limite_taille = 100000 if cle_pollinations else 13000
                     image_b64 = preparer_image_b64(fichier_image, max_chars=limite_taille)
+                    analyse_texte = interroger_vision_pollinations(question_image, image_b64)
+                    st.success("Analyse terminée :")
+                    st.write(analyse_texte)
 
-                    headers = {"Content-Type": "application/json"}
-                    if cle_pollinations:
-                        headers["Authorization"] = f"Bearer {cle_pollinations}"
-                        url_vision = "https://gen.pollinations.ai/v1/chat/completions"
-                    else:
-                        url_vision = "https://text.pollinations.ai/openai"
-
-                    payload = {
-                        "model": "openai",
-                        "messages": [
-                            {"role": "system", "content": IDENTITE_SYSTEME},
-                            {
-                                "role": "user",
-                                "content": [
-                                    {"type": "text", "text": question_image},
-                                    {
-                                        "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"},
-                                    },
-                                ],
-                            },
-                        ],
-                    }
-
-                    res = requests.post(
-                        url_vision,
-                        headers=headers,
-                        json=payload,
-                        timeout=60,
-                    )
-
-                    if res.status_code == 200:
-                        data = res.json()
-                        analyse_texte = data["choices"][0]["message"]["content"]
-                        st.success("Analyse terminée :")
-                        st.write(analyse_texte)
-
-                        if activer_voix:
-                            audio_analyse = generer_audio(analyse_texte, langue_voix)
-                            st.audio(audio_analyse, format="audio/mp3", autoplay=True)
-                    else:
-                        st.error(f"Erreur serveur Vision (code {res.status_code}) : {res.text}")
-
+                    if activer_voix:
+                        audio_analyse = generer_audio(analyse_texte, langue_voix)
+                        st.audio(audio_analyse, format="audio/mp3", autoplay=True)
                 except Exception as e:
                     st.error(f"Erreur analyse : {e}")
 
-# --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE) ---
+# --- ONGLET 3 : CRÉATION D'IMAGES ---
 with onglet_creation:
     st.subheader(f"Générer une image avec {NOM_IA}")
     description_image = st.text_area(
@@ -343,6 +384,12 @@ with onglet_creation:
                     res = requests.get(url_pollinations, headers=headers, timeout=60)
                     if res.status_code == 200:
                         st.image(res.content, caption=description_image, use_container_width=True)
+                        st.download_button(
+                            label="⬇️ Télécharger l'image",
+                            data=res.content,
+                            file_name="eliemind_creation.png",
+                            mime="image/png",
+                        )
                         if activer_voix:
                             audio_creation = generer_audio(
                                 "Voici l'image que j'ai créée pour vous.",
