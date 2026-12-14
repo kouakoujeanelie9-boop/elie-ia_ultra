@@ -16,42 +16,16 @@ st.caption("Chat vocal, analyse d'images et création d'images")
 cle_groq = st.secrets.get("CLE_GROQ", "")
 cle_pollinations = st.secrets.get("CLE_POLLINATIONS", "")
 
+with st.sidebar:
+    st.header("⚙️ Configuration")
+    langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
+    activer_voix = st.checkbox("Activer la réponse orale", value=True)
+
 if not cle_groq:
     st.error("La clé `CLE_GROQ` est manquante dans les Secrets Streamlit.")
     st.stop()
 
 client_groq = Groq(api_key=cle_groq)
-
-# Récupération automatique des modèles actifs sur votre clé Groq
-@st.cache_data(ttl=600)
-def lister_modeles_groq(api_key: str):
-    client = Groq(api_key=api_key)
-    modeles = client.models.list().data
-    return [m.id for m in modeles]
-
-try:
-    tous_les_modeles = lister_modeles_groq(cle_groq)
-except Exception as e:
-    st.error(f"Impossible de récupérer les modèles Groq : {e}")
-    st.stop()
-
-# Détection automatique des modèles Vision disponibles sur votre compte
-modeles_vision_dispos = [
-    m for m in tous_les_modeles
-    if any(mot in m.lower() for mot in ["vision", "llama-4", "scout", "maverick", "pixtral", "llava"])
-]
-if not modeles_vision_dispos:
-    modeles_vision_dispos = tous_les_modeles
-
-with st.sidebar:
-    st.header("⚙️ Configuration")
-    langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
-    activer_voix = st.checkbox("Activer la réponse orale", value=True)
-    modele_vision_choisi = st.selectbox(
-        "Modèle d'analyse d'image",
-        modeles_vision_dispos,
-        index=0
-    )
 
 # Fonction pour générer l'audio (Text-to-Speech)
 def generer_audio(texte: str, lang: str = "fr") -> io.BytesIO:
@@ -68,7 +42,7 @@ onglet_chat, onglet_analyse, onglet_creation = st.tabs([
     "🎨 Créer une image"
 ])
 
-# --- ONGLET 1 : CHAT & RÉPONSE ORALE ---
+# --- ONGLET 1 : CHAT & RÉPONSE ORALE (GROQ) ---
 with onglet_chat:
     if "messages" not in st.session_state:
         st.session_state.messages = [
@@ -106,10 +80,9 @@ with onglet_chat:
                 except Exception as e:
                     st.error(f"Erreur chat : {e}")
 
-# --- ONGLET 2 : ANALYSE D'IMAGES ---
+# --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION GRATUIT) ---
 with onglet_analyse:
     st.subheader("Analyser une photo ou un document")
-    st.caption(f"Modèle utilisé : `{modele_vision_choisi}`")
     fichier_image = st.file_uploader("Choisissez une image (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"])
     question_image = st.text_input("Que voulez-vous savoir sur cette image ?", value="Décris et analyse cette image en détail en français.")
 
@@ -118,15 +91,20 @@ with onglet_analyse:
         if st.button("🔍 Lancer l'analyse"):
             with st.spinner("NOVA -E analyse l'image..."):
                 try:
+                    # Redimensionnement et compression de l'image
                     img = Image.open(fichier_image).convert("RGB")
-                    img.thumbnail((1024, 1024))
+                    img.thumbnail((800, 800))
                     buffer = io.BytesIO()
-                    img.save(buffer, format="JPEG", quality=85)
+                    img.save(buffer, format="JPEG", quality=80)
                     image_b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
 
-                    reponse_vision = client_groq.chat.completions.create(
-                        model=modele_vision_choisi,
-                        messages=[
+                    headers = {"Content-Type": "application/json"}
+                    if cle_pollinations:
+                        headers["Authorization"] = f"Bearer {cle_pollinations}"
+
+                    payload = {
+                        "model": "openai",
+                        "messages": [
                             {
                                 "role": "user",
                                 "content": [
@@ -138,20 +116,31 @@ with onglet_analyse:
                                 ]
                             }
                         ]
-                    )
-                    analyse_texte = reponse_vision.choices[0].message.content
-                    st.success("Analyse terminée :")
-                    st.write(analyse_texte)
+                    }
 
-                    if activer_voix:
-                        audio_analyse = generer_audio(analyse_texte, langue_voix)
-                        st.audio(audio_analyse, format="audio/mp3", autoplay=True)
+                    res = requests.post(
+                        "https://text.pollinations.ai/openai",
+                        headers=headers,
+                        json=payload,
+                        timeout=60
+                    )
+
+                    if res.status_code == 200:
+                        data = res.json()
+                        analyse_texte = data["choices"][0]["message"]["content"]
+                        st.success("Analyse terminée :")
+                        st.write(analyse_texte)
+
+                        if activer_voix:
+                            audio_analyse = generer_audio(analyse_texte, langue_voix)
+                            st.audio(audio_analyse, format="audio/mp3", autoplay=True)
+                    else:
+                        st.error(f"Erreur serveur Vision (code {res.status_code}) : {res.text}")
 
                 except Exception as e:
-                    st.error(f"Erreur analyse avec `{modele_vision_choisi}` : {e}")
-                    st.info("Essayez de choisir un autre modèle dans le menu latéral à gauche (⚙️ Configuration).")
+                    st.error(f"Erreur analyse : {e}")
 
-# --- ONGLET 3 : CRÉATION D'IMAGES ---
+# --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE GRATUIT) ---
 with onglet_creation:
     st.subheader("Générer une image avec NOVA -E")
     description_image = st.text_area(
