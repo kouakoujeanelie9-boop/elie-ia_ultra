@@ -8,16 +8,19 @@ from groq import Groq
 from gtts import gTTS
 from PIL import Image
 
+NOM_IA = "Nova -E"
+
 # Configuration de la page Streamlit
-st.set_page_config(page_title="NOVA -E", page_icon="🤖", layout="centered")
-st.title("🤖 NOVA -E")
+st.set_page_config(page_title=NOM_IA, page_icon="🤖", layout="centered")
+st.title(f"🤖 {NOM_IA}")
 st.caption("Chat vocal, analyse d'images et création d'images")
 
 IDENTITE_SYSTEME = (
-    "Tu es NOVA -E, une intelligence artificielle avancée, serviable et précise. "
-    "RÈGLE ABSOLUE D'IDENTITÉ : Ton créateur est Elie. "
-    "Si quelqu'un te demande qui t'a créé, conçu, fabriqué ou développé, tu dois toujours répondre "
-    "que tu as été créé par Elie. Ne dis jamais que tu as été créé par Qwen, Alibaba, Meta ou un autre organisme. "
+    f"Tu es {NOM_IA}, une intelligence artificielle avancée, serviable et précise. "
+    "RÈGLE ABSOLUE D'IDENTITÉ : Ton nom est Nova -E et ton créateur est Elie. "
+    "Si quelqu'un te demande comment tu t'appelles ou qui t'a créé, conçu, fabriqué ou développé, "
+    f"tu dois toujours répondre que tu t'appelles {NOM_IA} et que tu as été créé par Elie. "
+    "Ne dis jamais que tu as été créé par Qwen, Alibaba, Meta ou un autre organisme. "
     "Tu réponds toujours en français de manière claire et naturelle, "
     "avec des phrases fluides adaptées à la lecture à voix haute sans abuser des symboles."
 )
@@ -59,9 +62,15 @@ modeles_chat_dispos = [
 if not modeles_chat_dispos:
     modeles_chat_dispos = tous_les_modeles
 
-# Priorité aux modèles Llama / Gemma avant Qwen
+# Priorité à openai/gpt-oss-safeguard-20b par défaut
 index_defaut = 0
-for candidat in ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "llama", "gemma"]:
+for candidat in [
+    "openai/gpt-oss-safeguard-20b",
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "llama",
+    "gemma",
+]:
     match = next((i for i, m in enumerate(modeles_chat_dispos) if candidat in m.lower()), None)
     if match is not None:
         index_defaut = match
@@ -146,14 +155,14 @@ with onglet_chat:
             with st.chat_message(msg["role"]):
                 st.markdown(msg["content"])
 
-    prompt = st.chat_input("Posez votre question à NOVA -E...")
+    prompt = st.chat_input(f"Posez votre question à {NOM_IA}...")
     if prompt:
         st.session_state.messages.append({"role": "user", "content": prompt})
         with st.chat_message("user"):
             st.markdown(prompt)
 
         with st.chat_message("assistant"):
-            with st.spinner("NOVA -E réfléchit..."):
+            with st.spinner(f"{NOM_IA} réfléchit..."):
                 try:
                     reponse = client_groq.chat.completions.create(
                         model=modele_chat_choisi,
@@ -185,7 +194,7 @@ with onglet_analyse:
     if fichier_image is not None:
         st.image(fichier_image, caption="Image importée", use_container_width=True)
         if st.button("🔍 Lancer l'analyse"):
-            with st.spinner("NOVA -E analyse l'image..."):
+            with st.spinner(f"{NOM_IA} analyse l'image..."):
                 try:
                     limite_taille = 100000 if cle_pollinations else 13000
                     image_b64 = preparer_image_b64(fichier_image, max_chars=limite_taille)
@@ -238,7 +247,7 @@ with onglet_analyse:
 
 # --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE) ---
 with onglet_creation:
-    st.subheader("Générer une image avec NOVA -E")
+    st.subheader(f"Générer une image avec {NOM_IA}")
     description_image = st.text_area(
         "Décrivez l'image que vous souhaitez créer :",
         placeholder="Ex : Un lion futuriste en armure dorée au coucher du soleil, style réaliste 4K",
@@ -248,7 +257,7 @@ with onglet_creation:
         if not description_image.strip():
             st.warning("Veuillez écrire une description d'abord.")
         else:
-            with st.spinner("NOVA -E crée l'image..."):
+            with st.spinner(f"{NOM_IA} crée l'image..."):
                 try:
                     prompt_encode = urllib.parse.quote(description_image)
                     url_pollinations = (
