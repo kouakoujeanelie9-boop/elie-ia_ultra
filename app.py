@@ -8,7 +8,7 @@ from groq import Groq
 from gtts import gTTS
 from PIL import Image
 
-NOM_IA = "E-Prime"
+NOM_IA = "ElieMind"
 
 # Configuration de la page Streamlit
 st.set_page_config(page_title=NOM_IA, page_icon="🤖", layout="centered")
