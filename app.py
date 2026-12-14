@@ -1,194 +1,23 @@
-import base64
-import io
-import urllib.parse
-import requests
-import streamlit as st
-from groq import Groq
-from gtts import gTTS
-from PIL import Image
+import re
 
-# Configuration de la page Streamlit
-st.set_page_config(page_title="NOVA -E", page_icon="🤖", layout="centered")
-st.title("🤖 NOVA -E")
-st.caption("Chat vocal, analyse d'images et création d'images")
+def nettoyer_pour_voix(texte: str) -> str:
+    # Supprime les blocs de code ```...```
+    texte = re.sub(r"```.*?```", " ", texte, flags=re.DOTALL)
+    # Supprime les liens Markdown [texte](url) -> garde uniquement le texte
+    texte = re.sub(r"\[([^\]]+)\]\([^\)]+\)", r"\1", texte)
+    # Supprime les astérisques (*, **, ***), dièses (#), tildes (~) et backticks (`)
+    texte = re.sub(r"[*#~`]+", "", texte)
+    # Nettoie les espaces multiples et sauts de ligne excessifs
+    texte = re.sub(r"\s+", " ", texte).strip()
+    return texte
 
-# Récupération et nettoyage des clés depuis Streamlit Secrets
-cle_groq = st.secrets.get("CLE_GROQ", "").strip()
-cle_pollinations_brute = st.secrets.get("CLE_POLLINATIONS", "").strip()
-
-if "…" in cle_pollinations_brute or not cle_pollinations_brute.isascii():
-    cle_pollinations = ""
-else:
-    cle_pollinations = cle_pollinations_brute
-
-with st.sidebar:
-    st.header("⚙️ Configuration")
-    langue_voix = st.selectbox("Langue de la voix", ["fr", "en", "es"], index=0)
-    activer_voix = st.checkbox("Activer la réponse orale", value=True)
-    if cle_pollinations_brute and not cle_pollinations:
-        st.warning("Votre `CLE_POLLINATIONS` est tronquée ('…'). Remplacez-la par la clé complète dans les Secrets pour une qualité maximale.")
-
-if not cle_groq:
-    st.error("La clé `CLE_GROQ` est manquante dans les Secrets Streamlit.")
-    st.stop()
-
-client_groq = Groq(api_key=cle_groq)
-
-# Fonction pour générer l'audio (Text-to-Speech)
+# Fonction pour générer l'audio (Text-to-Speech) sans lire les symboles Markdown
 def generer_audio(texte: str, lang: str = "fr") -> io.BytesIO:
-    tts = gTTS(text=texte, lang=lang)
+    texte_propre = nettoyer_pour_voix(texte)
+    if not texte_propre:
+        texte_propre = texte
+    tts = gTTS(text=texte_propre, lang=lang)
     audio_fp = io.BytesIO()
     tts.write_to_fp(audio_fp)
     audio_fp.seek(0)
     return audio_fp
-
-# Fonction pour compresser l'image sous une limite stricte de caractères base64
-def preparer_image_b64(fichier, max_chars: int = 13000) -> str:
-    img_originale = Image.open(fichier).convert("RGB")
-    for taille in [800, 600, 450, 350, 256, 200]:
-        for qualite in [80, 65, 50, 35, 25]:
-            img = img_originale.copy()
-            img.thumbnail((taille, taille))
-            buffer = io.BytesIO()
-            img.save(buffer, format="JPEG", quality=qualite)
-            b64 = base64.b64encode(buffer.getvalue()).decode("utf-8")
-            if len(b64) <= max_chars:
-                return b64
-    return b64
-
-# Onglets pour les 3 fonctionnalités
-onglet_chat, onglet_analyse, onglet_creation = st.tabs([
-    "💬 Discussion & Voix",
-    "👁️ Analyser une image",
-    "🎨 Créer une image"
-])
-
-# --- ONGLET 1 : CHAT & RÉPONSE ORALE (GROQ) ---
-with onglet_chat:
-    if "messages" not in st.session_state:
-        st.session_state.messages = [
-            {
-                "role": "system",
-                "content": "Tu es NOVA -E, une intelligence artificielle avancée, serviable et précise. Tu réponds toujours en français de manière claire et naturelle."
-            }
-        ]
-
-    for msg in st.session_state.messages:
-        if msg["role"] != "system":
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
-
-    prompt = st.chat_input("Posez votre question à NOVA -E...")
-    if prompt:
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-
-        with st.chat_message("assistant"):
-            with st.spinner("NOVA -E réfléchit..."):
-                try:
-                    reponse = client_groq.chat.completions.create(
-                        model="llama-3.3-70b-versatile",
-                        messages=st.session_state.messages
-                    )
-                    texte_reponse = reponse.choices[0].message.content
-                    st.markdown(texte_reponse)
-                    st.session_state.messages.append({"role": "assistant", "content": texte_reponse})
-
-                    if activer_voix:
-                        audio_bytes = generer_audio(texte_reponse, langue_voix)
-                        st.audio(audio_bytes, format="audio/mp3", autoplay=True)
-                except Exception as e:
-                    st.error(f"Erreur chat : {e}")
-
-# --- ONGLET 2 : ANALYSE D'IMAGES (POLLINATIONS VISION) ---
-with onglet_analyse:
-    st.subheader("Analyser une photo ou un document")
-    fichier_image = st.file_uploader("Choisissez une image (JPG, PNG, WEBP)", type=["jpg", "jpeg", "png", "webp"])
-    question_image = st.text_input("Que voulez-vous savoir sur cette image ?", value="Décris et analyse cette image en détail en français.")
-
-    if fichier_image is not None:
-        st.image(fichier_image, caption="Image importée", use_container_width=True)
-        if st.button("🔍 Lancer l'analyse"):
-            with st.spinner("NOVA -E analyse l'image..."):
-                try:
-                    # Si on a une clé Pollinations valide, on garde une haute résolution (100 000 chars),
-                    # sinon on compresse sous 13 000 chars pour l'API gratuite sans clé.
-                    limite_taille = 100000 if cle_pollinations else 13000
-                    image_b64 = preparer_image_b64(fichier_image, max_chars=limite_taille)
-
-                    headers = {"Content-Type": "application/json"}
-                    if cle_pollinations:
-                        headers["Authorization"] = f"Bearer {cle_pollinations}"
-                        url_vision = "https://gen.pollinations.ai/v1/chat/completions"
-                    else:
-                        url_vision = "https://text.pollinations.ai/openai"
-
-                    payload = {
-                        "model": "openai",
-                        "messages": [
-                            {
-                                "role": "user",
-                                "content": [
-                                    {"type": "text", "text": question_image},
-                                    {
-                                        "type": "image_url",
-                                        "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}
-                                    }
-                                ]
-                            }
-                        ]
-                    }
-
-                    res = requests.post(
-                        url_vision,
-                        headers=headers,
-                        json=payload,
-                        timeout=60
-                    )
-
-                    if res.status_code == 200:
-                        data = res.json()
-                        analyse_texte = data["choices"][0]["message"]["content"]
-                        st.success("Analyse terminée :")
-                        st.write(analyse_texte)
-
-                        if activer_voix:
-                            audio_analyse = generer_audio(analyse_texte, langue_voix)
-                            st.audio(audio_analyse, format="audio/mp3", autoplay=True)
-                    else:
-                        st.error(f"Erreur serveur Vision (code {res.status_code}) : {res.text}")
-
-                except Exception as e:
-                    st.error(f"Erreur analyse : {e}")
-
-# --- ONGLET 3 : CRÉATION D'IMAGES (POLLINATIONS IMAGE) ---
-with onglet_creation:
-    st.subheader("Générer une image avec NOVA -E")
-    description_image = st.text_area(
-        "Décrivez l'image que vous souhaitez créer :",
-        placeholder="Ex : Un lion futuriste en armure dorée au coucher du soleil, style réaliste 4K"
-    )
-
-    if st.button("✨ Générer l'image"):
-        if not description_image.strip():
-            st.warning("Veuillez écrire une description d'abord.")
-        else:
-            with st.spinner("NOVA -E crée l'image..."):
-                try:
-                    prompt_encode = urllib.parse.quote(description_image)
-                    url_pollinations = f"https://image.pollinations.ai/prompt/{prompt_encode}?width=1024&height=1024&nologo=true"
-                    headers = {}
-                    if cle_pollinations:
-                        headers["Authorization"] = f"Bearer {cle_pollinations}"
-
-                    res = requests.get(url_pollinations, headers=headers, timeout=60)
-                    if res.status_code == 200:
-                        st.image(res.content, caption=description_image, use_container_width=True)
-                        if activer_voix:
-                            audio_creation = generer_audio("Voici l'image que j'ai créée pour vous.", langue_voix)
-                            st.audio(audio_creation, format="audio/mp3", autoplay=True)
-                    else:
-                        st.error(f"Erreur création image (code {res.status_code}).")
-                except Exception as e:
-                    st.error(f"Erreur création : {e}")
